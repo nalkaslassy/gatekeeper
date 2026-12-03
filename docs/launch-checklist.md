@@ -25,8 +25,8 @@ new product features.
 
 Before tagging `v0.1.0`:
 
-- [ ] Create/claim the PyPI project **gatekeeper-trust-drift** through Trusted Publishing.
-- [ ] Configure the PyPI trusted publisher:
+- [x] Create/claim the PyPI project **gatekeeper-trust-drift** through Trusted Publishing.
+- [x] Configure the PyPI trusted publisher:
   - owner: `nalkaslassy`
   - repository: `gatekeeper`
   - workflow: `release.yml`
@@ -42,8 +42,8 @@ Before tagging `v0.1.0`:
 
 ## Release
 
-- [ ] Confirm `main` CI is green.
-- [ ] Confirm README install command uses `gatekeeper-trust-drift`.
+- [x] Confirm `main` CI is green.
+- [x] Confirm README install command uses `gatekeeper-trust-drift`.
 - [ ] Confirm the PyPI name is still available/owned before tagging.
 - [ ] Tag `v0.1.0`.
 - [ ] Verify PyPI installation in a clean environment.

@@ -2,11 +2,11 @@
 
 All notable changes to Gatekeeper are documented here.
 
-The project follows semantic versioning for published releases. No public
-Gatekeeper release has been published yet; the first intended release is
-`v0.1.0`.
+The project follows semantic versioning for published releases.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-03
 
 ### Added
 - Public v0.1 evaluation case study documenting full-lockfile benign results, evidence-driven noise calibration, historical detections, and the retained `data-value` miss.
@@ -26,7 +26,8 @@ Gatekeeper release has been published yet; the first intended release is
 - Release workflow that validates distributions, publishes through PyPI Trusted Publishing, and creates a GitHub Release.
 
 ### Changed
-- CI now validates both wheel and source-distribution artifacts with Twine and clean-environment install smoke tests; release tags must match the package version before publishing.
+- CI now validates Python 3.10, 3.12, and 3.15; release artifacts are checked with Twine and clean-environment wheel/sdist install smoke tests, and release tags must match the package version before publishing.
+- Opt-in npm downloads reject HTTPS-to-HTTP redirect downgrades and duplicate normalized archive paths before static analysis.
 - Required dependency-edge additions remain medium/REVIEW for direct dependencies but are informational for transitive packages, based on full-lockfile evidence showing routine transitive edge churn caused review fatigue.
 - Benchmark output now reports PASS / REVIEW / BLOCK decision distributions, benign alert/block rates, historical detection/block rates, and separates full lockfile evidence from package-level release sanity cases.
 - Executable GitHub Actions dependencies are upgraded and pinned to immutable commit SHAs; Dependabot now proposes weekly GitHub Actions and Python development-tool updates.

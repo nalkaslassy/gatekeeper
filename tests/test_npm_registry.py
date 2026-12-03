@@ -151,3 +151,33 @@ def test_non_https_registry_url_is_rejected(monkeypatch):
         npm_registry.fetch_npm_version_metadata(
             "colors", "1.4.1", registry="http://registry.example"
         )
+
+
+def test_open_rejects_https_redirect_downgrade(monkeypatch):
+    class _RedirectedResponse(_Response):
+        def geturl(self):
+            return "http://registry.example/package.tgz"
+
+    monkeypatch.setattr(
+        npm_registry.urllib.request,
+        "urlopen",
+        lambda request, timeout: _RedirectedResponse(b"payload"),
+    )
+
+    with pytest.raises(ValueError, match="refusing redirect to non-HTTPS"):
+        npm_registry._open("https://registry.example/package.tgz", timeout=10)
+
+
+def test_tarball_parser_rejects_duplicate_normalized_paths():
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path, raw in [
+            ("package/lib/index.js", b"first"),
+            ("package/lib/./index.js", b"second"),
+        ]:
+            info = tarfile.TarInfo(path)
+            info.size = len(raw)
+            tar.addfile(info, io.BytesIO(raw))
+
+    with pytest.raises(ValueError, match="duplicate archive path"):
+        files_from_npm_tarball(buf.getvalue())

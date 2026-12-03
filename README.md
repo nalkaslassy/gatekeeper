@@ -280,14 +280,16 @@ ruff check .          # lint
 gatekeeper scan .     # dogfood: this repo scans itself
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same three commands on Python 3.10
-and 3.12 on every push/PR, plus uploads a SARIF report to the repo's
-Security → Code scanning tab.
+CI (`.github/workflows/ci.yml`) runs the same test/lint/benchmark checks on
+Python 3.10, 3.12, and 3.15 on every push/PR, plus uploads a SARIF report from
+the Python 3.12 job to the repo's Security → Code scanning tab.
 
 **Releasing:** `.github/workflows/release.yml` builds and publishes to PyPI
 via [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC —
-no API token stored in the repo) whenever a `v*` tag is pushed. It has never
-been run; see the one-time PyPI setup this needs before the first release.
+no API token stored in the repo) whenever a matching `v*` tag is pushed.
+The workflow validates the tag/package version, wheel, and source distribution
+before publishing and creates the corresponding GitHub Release only after PyPI
+publication succeeds.
 
 ## Near-term roadmap
 
