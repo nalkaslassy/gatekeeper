@@ -67,9 +67,20 @@ def _open(url: str, *, timeout: int) -> Any:
         },
     )
     try:
-        return urllib.request.urlopen(request, timeout=timeout)  # nosec B310 -- HTTPS validated above
+        response = urllib.request.urlopen(request, timeout=timeout)  # nosec B310 -- HTTPS validated above
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ValueError(f"network request failed for {url}: {exc}") from exc
+
+    # urllib follows redirects automatically. Re-validate the final URL so an
+    # HTTPS request cannot silently downgrade to plaintext HTTP.
+    final_url = response.geturl()
+    final = urllib.parse.urlparse(final_url)
+    if final.scheme != "https" or not final.netloc:
+        response.close()
+        raise ValueError(
+            f"refusing redirect to non-HTTPS or invalid URL: {final_url}"
+        )
+    return response
 
 
 def _encoded_package_name(name: str) -> str:
@@ -171,6 +182,8 @@ def files_from_npm_tarball(data: bytes) -> dict[str, bytes]:
             rel = _safe_member_path(member.name)
             if rel is None:
                 continue
+            if rel in files:
+                raise ValueError(f"duplicate archive path after normalization: {rel!r}")
             if len(files) >= MAX_FILES:
                 raise ValueError(f"archive exceeds safety limit of {MAX_FILES} files")
             if member.size < 0:
