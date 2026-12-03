@@ -1,0 +1,44 @@
+name: Public release smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/public-release-smoke.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out caller repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify clean install from public PyPI
+        run: |
+          python -m venv "${RUNNER_TEMP}/gatekeeper-public"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --no-cache-dir             "gatekeeper-trust-drift[analyzers]==0.1.0"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version |             grep -Fx "gatekeeper 0.1.0"
+
+      - name: Verify published GitHub Action
+        id: gatekeeper
+        uses: nalkaslassy/gatekeeper@v0.1.0
+        with:
+          path: "."
+
+      - name: Require expected public Action decision
+        env:
+          DECISION: ${{ steps.gatekeeper.outputs.decision }}
+        run: |
+          test "$DECISION" = "pass"
+          echo "Published Gatekeeper action returned PASS."
