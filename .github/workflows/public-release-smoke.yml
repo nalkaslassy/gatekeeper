@@ -30,11 +30,17 @@ jobs:
           "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --no-cache-dir             "gatekeeper-trust-drift[analyzers]==0.1.0"
           "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version |             grep -Fx "gatekeeper 0.1.0"
 
+      - name: Prepare a trusted smoke-test repository
+        run: |
+          cp -R tests/fixtures/clean smoke-target
+          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" trust snapshot smoke-target
+          test -f smoke-target/.gatekeeper-trust.json
+
       - name: Verify published GitHub Action
         id: gatekeeper
         uses: nalkaslassy/gatekeeper@v0.1.0
         with:
-          path: "."
+          path: "smoke-target"
 
       - name: Require expected public Action decision
         env:
