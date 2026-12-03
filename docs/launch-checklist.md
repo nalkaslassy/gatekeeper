@@ -44,10 +44,10 @@ Before tagging `v0.1.0`:
 
 - [x] Confirm `main` CI is green.
 - [x] Confirm README install command uses `gatekeeper-trust-drift`.
-- [ ] Confirm the PyPI name is still available/owned before tagging.
-- [ ] Tag `v0.1.0`.
-- [ ] Verify PyPI installation in a clean environment.
-- [ ] Verify `nalkaslassy/gatekeeper@v0.1.0` on a small public test repository.
+- [x] Confirm the PyPI project is owned/published as `gatekeeper-trust-drift`.
+- [x] Tag `v0.1.0`.
+- [x] Verify PyPI installation in a clean environment.
+- [x] Verify `nalkaslassy/gatekeeper@v0.1.0` in a public GitHub Actions smoke workflow.
 
 ## Adoption evidence
 
