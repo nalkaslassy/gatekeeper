@@ -148,7 +148,7 @@ all supported Python versions.
 specifiers there are normal, PyPA-recommended practice, not a supply-chain
 gap the way an unpinned `requirements.txt` (meant for reproducible installs)
 is. This repo's own `pyproject.toml` gets flagged by its own rule as a result.
-Implemented as specified; loosen `supply_chain.unpinned_python_deps` if appropriate if that's too noisy for a library project.
+For library projects, adjust `supply_chain.unpinned_python_deps` if this check is too noisy.
 
 `osv` is opt-in and off by default because it makes network requests. `gatekeeper review --online-content` is the other explicit networked path. Normal `review`, trust snapshots, lockfile analysis, dependency-confusion checks, and local content analysis remain offline.
 
