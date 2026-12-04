@@ -6,6 +6,13 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04 (planned)
+
+### Fixed
+- Composite Action passes inputs through environment variables instead of direct shell interpolation.
+- Pull request reviews retrieve the exact event base commit, fail closed on retrieval errors, and reject invalid online-content settings and unexpected CLI exit codes.
+- Added eight isolated regression and real Git integration cases, including shallow clones and nested project paths.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

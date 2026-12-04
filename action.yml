@@ -11,7 +11,7 @@ inputs:
     default: "."
   version:
     description: "gatekeeper-trust-drift version to install"
-    default: "0.1.0"
+    default: "0.1.1"
   online-content:
     description: "Fetch and verify changed npm releases for static content drift"
     default: "false"
