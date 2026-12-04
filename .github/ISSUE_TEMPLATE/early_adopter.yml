@@ -1,0 +1,49 @@
+name: Early adopter feedback
+description: Tell us how Gatekeeper worked for your project, even if you stopped using it.
+title: "[Feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do not include secrets, private repository URLs, proprietary lockfiles, personal information or unpatched vulnerability details. See SECURITY.md for private vulnerability reporting.
+  - type: dropdown
+    id: integration
+    attributes:
+      label: How did you try Gatekeeper?
+      options:
+        - CLI
+        - GitHub Action
+        - Both
+        - I could not complete setup
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Overall outcome
+      options:
+        - Useful and still using it
+        - Useful but not yet integrated
+        - Too noisy
+        - Missed a relevant change
+        - Setup or compatibility problem
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Gatekeeper version (optional)
+      placeholder: "0.1.1"
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What worked, what did not, and what would help?
+      description: Describe the experience in general terms. Use synthetic or redacted examples only.
+    validations:
+      required: true
+  - type: input
+    id: public_evidence
+    attributes:
+      label: Public integration link (optional)
+      description: Only share a public URL you are authorized to share.
