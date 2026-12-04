@@ -9,3 +9,19 @@ dist/
 .venv/
 venv/
 .env
+
+# Local credentials and generated reports
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc.local
+.pypirc
+.netrc
+.idea/
+.vscode/
+gatekeeper-review.json
+results.sarif
+benchmark-results.json
