@@ -19,11 +19,14 @@ def test_root_action_is_focused_on_trust_review():
     assert not Path("action/action.yml").exists()
 
 
-def test_root_action_uses_pr_base_branch_trust_snapshot():
+def test_root_action_uses_pr_base_commit_trust_snapshot():
     combined = Path("action.yml").read_text()
     assert "GITHUB_BASE_REF" in combined
     assert "git fetch --no-tags --depth=1 origin" in combined
-    assert "git show \"FETCH_HEAD:" in combined
+    assert "github.event.pull_request.base.sha" in combined
+    assert 'git fetch --no-tags --depth=1 origin "$GATEKEEPER_BASE_SHA"' in combined
+    assert 'git show "${GATEKEEPER_BASE_SHA}:${BASELINE_OBJECT}"' in combined
+    assert "FETCH_HEAD:" not in combined
     assert "ARGS+=(--baseline" in combined
     assert "Commit a trust snapshot to the base branch" in combined
 
