@@ -27,8 +27,8 @@ jobs:
       - name: Verify clean install from public PyPI
         run: |
           python -m venv "${RUNNER_TEMP}/gatekeeper-public"
-          "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --no-cache-dir             "gatekeeper-trust-drift[analyzers]==0.1.0"
-          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version |             grep -Fx "gatekeeper 0.1.0"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --no-cache-dir             "gatekeeper-trust-drift[analyzers]==0.1.1"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version |             grep -Fx "gatekeeper 0.1.1"
 
       - name: Prepare a trusted smoke-test repository
         run: |
@@ -38,7 +38,7 @@ jobs:
 
       - name: Verify published GitHub Action
         id: gatekeeper
-        uses: nalkaslassy/gatekeeper@v0.1.0
+        uses: nalkaslassy/gatekeeper@v0.1.1
         with:
           path: "smoke-target"
 
