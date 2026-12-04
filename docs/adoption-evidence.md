@@ -10,6 +10,8 @@ possible.
 |---|---|---|
 | 2026-10-30 | Release-readiness work resumed | Git history / pull request |
 | 2026-11-07 | Launch hardening: duplicate-package correctness, distribution rename, root Action, packaging smoke test | Git history / launch-hardening pull request |
+| 2026-12-03 | Initial public release | [v0.1.0](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.0) |
+| 2026-12-04 | Action hardening maintenance release | [v0.1.1](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.1) |
 
 ## Adoption evidence
 
@@ -34,4 +36,4 @@ possible.
 
 Record substantive outside issues/PRs here when they occur. For each confirmed
 adopter, capture: who adopted Gatekeeper, how it was integrated, what it found
-or prevented, and a dated link/screenshot or written confirmation.
+or prevented, and a dated public link or explicitly authorized public statement. Keep private feedback, personal identifiers and internal analytics outside this repository. Downloads are not unique users.
