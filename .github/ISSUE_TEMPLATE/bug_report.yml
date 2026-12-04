@@ -3,6 +3,9 @@ description: Report reproducible incorrect behavior
 title: "[Bug] "
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: This issue is public. Remove credentials, private paths, proprietary data and personal information. Report unpatched vulnerabilities privately as described in SECURITY.md.
   - type: textarea
     id: summary
     attributes:
@@ -14,14 +17,14 @@ body:
     id: version
     attributes:
       label: Gatekeeper version
-      placeholder: "gatekeeper 0.1.0"
+      placeholder: "gatekeeper 0.1.1"
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: Include commands and a minimal manifest/lockfile when possible.
+      description: Include commands and a synthetic or sanitized minimal manifest/lockfile when possible.
     validations:
       required: true
   - type: textarea
