@@ -34,45 +34,63 @@ runs:
 
     - name: Install Gatekeeper in isolated environment
       shell: bash
+      env:
+        GATEKEEPER_VERSION: ${{ inputs.version }}
       run: |
         python -m venv "${RUNNER_TEMP}/gatekeeper"
         "${RUNNER_TEMP}/gatekeeper/bin/python" -m pip install \
-          "gatekeeper-trust-drift[analyzers]==${{ inputs.version }}"
+          "gatekeeper-trust-drift[analyzers]==${GATEKEEPER_VERSION}"
 
     - name: Review dependency trust drift
       id: review
       shell: bash
+      env:
+        GATEKEEPER_PATH: ${{ inputs.path }}
+        GATEKEEPER_ONLINE_CONTENT: ${{ inputs.online-content }}
+        GATEKEEPER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
-        set +e
-        ARGS=("${{ inputs.path }}" --format json)
+        set -euo pipefail
+        ARGS=("${GATEKEEPER_PATH}" --format json)
+        case "$GATEKEEPER_ONLINE_CONTENT" in
+          true|false) ;;
+          *) echo "online-content must be true or false." >&2; exit 2 ;;
+        esac
 
         # A pull request must be judged against the trust snapshot from its
         # trusted base branch, never a snapshot modified by the candidate PR.
         if [ -n "${GITHUB_BASE_REF:-}" ]; then
-          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          if [[ ! "$GATEKEEPER_BASE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "Missing or invalid trusted pull request base commit." >&2
+            exit 2
+          fi
+          if ! git fetch --no-tags --depth=1 origin "$GATEKEEPER_BASE_SHA"; then
+            echo "Could not fetch trusted pull request base commit." >&2
+            exit 2
+          fi
           BASELINE_FILE="${RUNNER_TEMP}/gatekeeper-base-trust.json"
-          REPO_PATH="${{ inputs.path }}"
+          REPO_PATH="${GATEKEEPER_PATH}"
           REPO_PATH="${REPO_PATH#./}"
           if [ "${REPO_PATH}" = "." ]; then
             REPO_PATH=""
           fi
           BASELINE_OBJECT="${REPO_PATH:+${REPO_PATH}/}.gatekeeper-trust.json"
-          if ! git show "FETCH_HEAD:${BASELINE_OBJECT}" > "${BASELINE_FILE}"; then
-            echo "Gatekeeper could not read ${BASELINE_OBJECT} from base branch ${GITHUB_BASE_REF}." >&2
+          if ! git show "${GATEKEEPER_BASE_SHA}:${BASELINE_OBJECT}" > "${BASELINE_FILE}"; then
+            echo "Gatekeeper could not read ${BASELINE_OBJECT} from the trusted base commit." >&2
             echo "Commit a trust snapshot to the base branch before enabling the PR gate." >&2
             exit 2
           fi
           ARGS+=(--baseline "${BASELINE_FILE}")
         fi
 
-        if [ "${{ inputs.online-content }}" = "true" ]; then
+        if [ "${GATEKEEPER_ONLINE_CONTENT}" = "true" ]; then
           ARGS+=(--online-content)
         fi
+        set +e
         "${RUNNER_TEMP}/gatekeeper/bin/gatekeeper" review "${ARGS[@]}" > gatekeeper-review.json
         CODE=$?
         set -e
 
-        if [ "$CODE" -eq 2 ]; then
+        if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 1 ]; then
           echo "Gatekeeper review could not complete." >&2
           exit 2
         fi
