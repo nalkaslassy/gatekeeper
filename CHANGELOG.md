@@ -6,7 +6,7 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-04 (planned)
+## [0.1.1] - 2026-12-04
 
 ### Fixed
 - Composite Action passes inputs through environment variables instead of direct shell interpolation.
