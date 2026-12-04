@@ -49,8 +49,8 @@ After committing `.gatekeeper-trust.json`, a pull request can be gated with:
 
 The Action writes a PASS / REVIEW / BLOCK summary into the GitHub job summary,
 including the lockfile locator when package names are duplicated, and exposes
-the JSON review report as an output path. On pull requests it fetches
-`.gatekeeper-trust.json` from the **base branch** and uses that as the trusted
+the JSON review report as an output path. On pull requests the upcoming v0.1.1 Action fetches
+`.gatekeeper-trust.json` from the **exact base commit in the pull request event** and uses that as the trusted
 baseline, so a candidate PR cannot approve its own dependency changes by editing
 the snapshot. If the base branch has no trust snapshot, the Action fails closed.
 Set `online-content: "true"` only when npm registry-backed content comparison
