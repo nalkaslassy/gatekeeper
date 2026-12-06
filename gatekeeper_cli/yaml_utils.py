@@ -26,4 +26,8 @@ def load_yaml_file(path: Path):
         data = stream.read(MAX_YAML_BYTES + 1)
     if len(data) > MAX_YAML_BYTES:
         raise yaml.YAMLError("YAML file exceeds supported size")
-    return yaml.load(data, Loader=BoundedSafeLoader)
+    loader = BoundedSafeLoader(data)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
