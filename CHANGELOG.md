@@ -6,6 +6,12 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+### Fixed
+- Reject malformed npm lockfiles instead of silently producing empty trust snapshots.
+- Correct root versus nested npm dependency classification and legacy v1 required edges.
+- Detect npm integrity removal and HTTP origin changes across version upgrades.
+- Classify the public npm registry by its exact HTTPS origin, not a hostname substring.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed

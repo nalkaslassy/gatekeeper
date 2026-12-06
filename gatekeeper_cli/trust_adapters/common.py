@@ -2,6 +2,21 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
+
+def _http_origin(source: str | None) -> tuple[str, str, int] | None:
+    if not isinstance(source, str):
+        return None
+    try:
+        parsed = urlsplit(source)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            return None
+        scheme = parsed.scheme.lower()
+        return scheme, parsed.hostname.lower(), parsed.port or (443 if scheme == "https" else 80)
+    except ValueError:
+        return None
+
 
 def _source_kind(
     source: str | None,
@@ -23,7 +38,7 @@ def _source_kind(
     value = source.lower()
     if value.startswith(("git+", "git://", "git@", "github:", "gitlab:", "bitbucket:")):
         return "git"
-    if ecosystem == "npm" and "registry.npmjs.org" in value:
+    if ecosystem == "npm" and _http_origin(source) == ("https", "registry.npmjs.org", 443):
         return "registry"
     if ecosystem == "pypi" and ("pypi.org" in value or "pythonhosted.org" in value):
         return "registry"
