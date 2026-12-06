@@ -122,13 +122,27 @@ def load_policy(repo_path: Path, explicit: Path | None = None) -> Policy:
         return Policy()
 
     try:
-        data = load_yaml_file(path) or {}
+        data = load_yaml_file(path)
+        if data is None:
+            data = {}
     except (yaml.YAMLError, OSError) as exc:
         raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{path} must contain a YAML mapping at the top level")
 
-    sc = data.get("supply_chain", {}) or {}
+    sc = data.get("supply_chain")
+    if sc is None:
+        sc = {}
+    if not isinstance(sc, dict):
+        raise ValueError("supply_chain must be a YAML mapping")
+    analyzers = data.get("analyzers")
+    if analyzers is None:
+        analyzers = {}
+    if not isinstance(analyzers, dict) or any(
+        not isinstance(k, str) or (v is not None and not isinstance(v, dict))
+        for k, v in analyzers.items()
+    ):
+        raise ValueError("analyzers must map names to configuration mappings")
     mode = str(sc.get("install_scripts", "warn")).lower()
     if mode not in VALID_INSTALL_SCRIPT_MODES:
         raise ValueError(
@@ -146,7 +160,7 @@ def load_policy(repo_path: Path, explicit: Path | None = None) -> Policy:
     return Policy(
         fail_on=Severity.parse(str(data.get("fail_on", "high"))),
         new_findings_only=bool(data.get("new_findings_only", True)),
-        analyzers={k: (v or {}) for k, v in (data.get("analyzers") or {}).items()},
+        analyzers={k: (v or {}) for k, v in analyzers.items()},
         require_lockfile=_sev_or_none(sc.get("require_lockfile"), Severity.HIGH),
         install_scripts=mode,
         unpinned_python_deps=_sev_or_none(
