@@ -212,6 +212,8 @@ def _pnpm_install_script_packages(repo: Path) -> list[tuple[str, str]]:
         if not isinstance(entries, dict):
             raise ValueError(f"pnpm lockfile {section} must be a mapping")
         for key, meta in entries.items():
+            if not isinstance(key, str):
+                raise ValueError(f"pnpm lockfile {section} keys must be strings")
             if not isinstance(meta, dict) or not meta.get("requiresBuild"):
                 continue
             parsed = _parse_pnpm_key(key)
