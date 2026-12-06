@@ -146,6 +146,17 @@ def _match_group(
     return pairs, old, new
 
 
+def _new_external_edges(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    old = before.get("external_edge_origins")
+    new = after.get("external_edge_origins")
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return []  # Older baselines did not record edge origins.
+    return sorted(name for name, origins in new.items()
+                  if isinstance(origins, list) and origins
+                  and (not isinstance(old.get(name), list)
+                       or any(origin not in old[name] for origin in origins)))
+
+
 def compare_trust_snapshots(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -177,6 +188,11 @@ def compare_trust_snapshots(
         ):
             if before.get(field) != after.get(field):
                 fields[field] = {"before": before.get(field), "after": after.get(field)}
+        if key[0] == "npm":
+            old_edges = before.get("external_edge_origins")
+            new_edges = after.get("external_edge_origins")
+            if isinstance(old_edges, dict) and isinstance(new_edges, dict) and old_edges != new_edges:
+                fields["external_edge_origins"] = {"before": old_edges, "after": new_edges}
         if not fields:
             continue
         entry = {
@@ -253,6 +269,14 @@ def compare_trust_snapshots(
                 "did not require install-time code execution.",
             ))
 
+        if key[0] == "npm":
+            edges = _new_external_edges(before, after)
+            if edges:
+                risk_events.append(_event(
+                    "high", "external-dependency-edge-added", after,
+                    "Dependency declares a new external HTTP(S) origin: " + ", ".join(edges[:5]),
+                ))
+
         before_required = before.get("required_dependencies")
         after_required = after.get("required_dependencies")
         if isinstance(before_required, list) and isinstance(after_required, list):
@@ -283,6 +307,13 @@ def compare_trust_snapshots(
                 ))
 
     for package in added:
+        if package.get("ecosystem") == "npm":
+            edges = _new_external_edges({"external_edge_origins": {}}, package)
+            if edges:
+                risk_events.append(_event(
+                    "high", "external-dependency-edge-added", package,
+                    "New dependency declares an external HTTP(S) origin: " + ", ".join(edges[:5]),
+                ))
         if package.get("direct") and package.get("source_kind") in {"git", "url", "other"}:
             risk_events.append(_event(
                 "high", "new-direct-nonregistry-source", package,

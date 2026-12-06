@@ -6,7 +6,23 @@ from pathlib import Path
 from typing import Any
 import json
 
-from .common import _source_kind
+from .common import _http_origin, _source_kind
+
+
+def _external_edge_origins(*sections: Any) -> dict[str, list[str]]:
+    """Record explicit non-public-registry HTTP(S) edge origins, not URLs."""
+    origins: dict[str, set[str]] = {}
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        for name, spec in section.items():
+            origin = _http_origin(spec)
+            if origin is None or origin == ("https", "registry.npmjs.org", 443):
+                continue
+            scheme, host, port = origin
+            origins.setdefault(name, set()).add(f"{scheme}://{host}:{port}")
+    return {name: sorted(values) for name, values in sorted(origins.items())}
+
 
 
 def _npm_direct_names(repo: Path) -> set[str]:
@@ -84,6 +100,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 "install_script": bool(meta.get("hasInstallScript", False)),
                 "dependency_count": dep_count,
                 "required_dependencies": required_dependencies,
+                "external_edge_origins": _external_edge_origins(deps, optional, peer),
             })
         return out
 
@@ -122,6 +139,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                     "install_script": None,
                     "dependency_count": len(requires) if isinstance(requires, dict) else 0,
                     "required_dependencies": sorted(requires) if isinstance(requires, dict) else [],
+                    "external_edge_origins": _external_edge_origins(requires),
                 })
             child = meta.get("dependencies")
             if isinstance(child, dict):
