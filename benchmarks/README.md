@@ -104,3 +104,12 @@ In particular:
 The next evaluation milestone is to increase **full public lockfile transitions**
 from 2 toward 25, then continue toward 50+, while growing the historical corpus
 from 10 toward 20 and retaining all misses.
+
+## Local performance profiling
+
+Run `python -m gatekeeper_cli.benchmarks.performance` to report offline snapshot
+comparison time and peak traced Python allocations for distinct packages and
+worst-case same-name groups (including relocated instances). The input is
+synthetic; results are not end-to-end lockfile or process-RSS measurements.
+Timing is informational, not a CI pass/fail threshold. Run on comparable hardware
+and interpreter versions when comparing results.
