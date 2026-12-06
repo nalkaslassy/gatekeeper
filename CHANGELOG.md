@@ -6,6 +6,9 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+### Fixed
+- Reject malformed npm manifest dependency declarations and invalid nested lockfile metadata with explicit validation errors rather than silently discarding entries or crashing on unexpected types.
+
 ### Performance
 - Index duplicate dependency instances by locator and fingerprint instead of repeatedly scanning and removing list entries.
 

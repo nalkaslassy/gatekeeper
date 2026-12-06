@@ -24,22 +24,39 @@ def _external_edge_origins(*sections: Any) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in sorted(origins.items())}
 
 
+def _dependency_specs(value: Any, field: str) -> dict[str, str]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or any(not isinstance(spec, str) for spec in value.values()):
+        raise ValueError(f"Invalid npm dependency metadata: {field} must map names to strings")
+    return value
+
+
+def _validate_package(meta: Any) -> None:
+    if not isinstance(meta, dict):
+        raise ValueError("Invalid npm lockfile package entry: expected an object")
+    for field in ("version", "resolved", "integrity"):
+        value = meta.get(field)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"Invalid npm lockfile package entry: {field} must be a string")
+    for field in ("link", "hasInstallScript"):
+        if field in meta and not isinstance(meta[field], bool):
+            raise ValueError(f"Invalid npm lockfile package entry: {field} must be a boolean")
+
 
 def _npm_direct_names(repo: Path) -> set[str]:
     path = repo / "package.json"
     if not path.exists():
         return set()
     try:
-        data = json.loads(path.read_text())
-    except (json.JSONDecodeError, OSError):
-        return set()
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, RecursionError) as exc:
+        raise ValueError("Invalid npm package.json") from exc
     if not isinstance(data, dict):
-        return set()
+        raise ValueError("Invalid npm package.json: expected an object")
     names: set[str] = set()
     for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-        section = data.get(key)
-        if isinstance(section, dict):
-            names.update(str(name) for name in section)
+        names.update(_dependency_specs(data.get(key), key))
     return names
 
 
@@ -53,7 +70,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
         raise ValueError("Invalid npm package-lock.json") from exc
     if not isinstance(data, dict):
         raise ValueError("Invalid npm package-lock.json: expected an object")
-    if data.get("lockfileVersion") not in (1, 2, 3):
+    if type(data.get("lockfileVersion")) is not int or data["lockfileVersion"] not in (1, 2, 3):
         raise ValueError("Unsupported npm lockfileVersion")
     if data.get("lockfileVersion") in (2, 3) and not isinstance(data.get("packages"), dict):
         raise ValueError("Invalid npm package-lock.json: missing packages object")
@@ -64,8 +81,9 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
 
     if isinstance(packages, dict):
         for pkg_path, meta in packages.items():
-            if not pkg_path or not isinstance(meta, dict) or "node_modules/" not in pkg_path:
+            if not pkg_path or "node_modules/" not in pkg_path:
                 continue
+            _validate_package(meta)
             version = meta.get("version")
             if version is None and meta.get("link") is True:
                 # package-lock link entries can omit a semver. Keep the linked
@@ -75,9 +93,9 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 continue
             name = pkg_path.rsplit("node_modules/", 1)[-1]
             source = meta.get("resolved")
-            deps = meta.get("dependencies")
-            optional = meta.get("optionalDependencies")
-            peer = meta.get("peerDependencies")
+            deps = _dependency_specs(meta.get("dependencies"), "dependencies")
+            optional = _dependency_specs(meta.get("optionalDependencies"), "optionalDependencies")
+            peer = _dependency_specs(meta.get("peerDependencies"), "peerDependencies")
             required_dependencies = sorted(deps) if isinstance(deps, dict) else []
             dep_count = sum(
                 len(section) for section in (deps, optional, peer)
@@ -112,8 +130,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
         top_level: bool = False,
     ) -> None:
         for name, meta in deps.items():
-            if not isinstance(meta, dict):
-                continue
+            _validate_package(meta)
             version = meta.get("version")
             locator = (
                 f"{parent_locator}/node_modules/{name}"
@@ -121,7 +138,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
             )
             if version is not None:
                 source = meta.get("resolved")
-                requires = meta.get("requires")
+                requires = _dependency_specs(meta.get("requires"), "requires")
                 out.append({
                     "ecosystem": "npm",
                     "name": name,
@@ -142,6 +159,8 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                     "external_edge_origins": _external_edge_origins(requires),
                 })
             child = meta.get("dependencies")
+            if child is not None and not isinstance(child, dict):
+                raise ValueError("Invalid npm lockfile nested dependencies: expected an object")
             if isinstance(child, dict):
                 walk(child, parent_locator=locator)
 
