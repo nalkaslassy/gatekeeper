@@ -64,3 +64,49 @@ def test_cross_version_drift(tmp_path, source, integrity, expected):
     write_lock(tmp_path, lock)
     new = build_trust_snapshot(tmp_path)
     assert {e["rule"] for e in compare_trust_snapshots(old, new)["risk_events"]} == expected
+
+
+@pytest.mark.parametrize("meta", [
+    [], {"version": []}, {"version": "1", "resolved": 42},
+    {"version": "1", "integrity": {}}, {"version": "1", "hasInstallScript": "false"},
+    {"version": "1", "dependencies": []}, {"version": "1", "dependencies": {"x": []}},
+])
+def test_malformed_nested_package_metadata(tmp_path, meta):
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"": {}, "node_modules/x": meta}})
+    with pytest.raises(ValueError):
+        build_trust_snapshot(tmp_path)
+
+
+@pytest.mark.parametrize("meta", [
+    [], {"version": "1", "requires": []}, {"version": "1", "dependencies": []},
+])
+def test_malformed_v1_package_metadata(tmp_path, meta):
+    write_lock(tmp_path, {"lockfileVersion": 1, "dependencies": {"x": meta}})
+    with pytest.raises(ValueError):
+        build_trust_snapshot(tmp_path)
+
+
+@pytest.mark.parametrize("manifest", ["{", "[]", '{"dependencies":[]}', '{"dependencies":{"x":42}}'])
+def test_invalid_manifest_does_not_silently_lose_directness(tmp_path, manifest):
+    (tmp_path / "package.json").write_text(manifest)
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"node_modules/x": {"version": "1"}}})
+    with pytest.raises(ValueError):
+        build_trust_snapshot(tmp_path)
+
+
+@pytest.mark.parametrize("version", [True, 3.0])
+def test_invalid_lockfile_version_type(tmp_path, version):
+    write_lock(tmp_path, {"lockfileVersion": version, "packages": {}})
+    with pytest.raises(ValueError):
+        build_trust_snapshot(tmp_path)
+
+
+def test_invalid_metadata_fails_offline_review(tmp_path):
+    from gatekeeper_cli.review import review_repository
+    from gatekeeper_cli.trust import write_trust_snapshot
+
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"": {}}})
+    write_trust_snapshot(tmp_path)
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"node_modules/x": {"version": "1", "resolved": []}}})
+    with pytest.raises(ValueError):
+        review_repository(tmp_path)

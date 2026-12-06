@@ -122,3 +122,13 @@ def test_release_refuses_tag_version_mismatch():
     assert 'TAG_VERSION="${GITHUB_REF_NAME#v}"' in release
     assert 'data["project"]["version"]' in release
     assert 'Tag version $TAG_VERSION does not match pyproject version $PACKAGE_VERSION' in release
+
+
+def test_real_world_evaluation_runs_for_adapter_changes_and_requires_lockfiles():
+    workflow = Path(".github/workflows/real-world-eval.yml").read_text()
+    assert workflow.count('"gatekeeper_cli/trust_adapters/**"') == 2
+    assert workflow.count('"gatekeeper_cli/main.py"') == 2
+    assert "test -f target-old/package-lock.json" in workflow
+    assert "test -f target-new/package-lock.json" in workflow
+    assert "Expected nonempty npm baseline" in workflow
+    assert "Candidate snapshot unexpectedly empty" in workflow

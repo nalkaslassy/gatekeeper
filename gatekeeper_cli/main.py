@@ -243,11 +243,15 @@ def trust_snapshot(
     """Record the dependency posture currently trusted for this repository."""
     repo = path.resolve()
     target = output or (repo / TRUST_FILENAME)
-    snapshot = build_trust_snapshot(repo)
-    if output:
-        target.write_text(json.dumps(snapshot, indent=2) + "\n")
-    else:
-        write_trust_snapshot(repo, snapshot)
+    try:
+        snapshot = build_trust_snapshot(repo)
+        if output:
+            target.write_text(json.dumps(snapshot, indent=2) + "\n")
+        else:
+            write_trust_snapshot(repo, snapshot)
+    except (ValueError, OSError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
+        raise typer.Exit(2)
     console.print(
         f"Wrote trust snapshot to [bold]{target}[/bold] "
         f"({snapshot['summary']['package_count']} package(s))."

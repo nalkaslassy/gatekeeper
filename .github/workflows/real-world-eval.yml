@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "gatekeeper_cli/trust.py"
+      - "gatekeeper_cli/trust_adapters/**"
+      - "gatekeeper_cli/main.py"
+      - "gatekeeper_cli/analyzers/python_manifests.py"
       - "gatekeeper_cli/review.py"
       - "gatekeeper_cli/content.py"
       - "gatekeeper_cli/benchmarks/**"
@@ -13,6 +16,9 @@ on:
   pull_request:
     paths:
       - "gatekeeper_cli/trust.py"
+      - "gatekeeper_cli/trust_adapters/**"
+      - "gatekeeper_cli/main.py"
+      - "gatekeeper_cli/analyzers/python_manifests.py"
       - "gatekeeper_cli/review.py"
       - "gatekeeper_cli/content.py"
       - "gatekeeper_cli/benchmarks/**"
@@ -87,7 +93,18 @@ jobs:
 
       - name: Build trusted snapshot from old release
         run: |
+          test -f target-old/package-lock.json
+          test -f target-new/package-lock.json
           gatekeeper trust snapshot target-old --output "${RUNNER_TEMP}/gatekeeper-baseline.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          baseline = json.loads((Path(os.environ["RUNNER_TEMP"]) / "gatekeeper-baseline.json").read_text())
+          if not any(p["ecosystem"] == "npm" for p in baseline["packages"]):
+              raise SystemExit("Expected nonempty npm baseline for full-lockfile evaluation")
+          PY
 
       - name: Review candidate release
         id: review
@@ -122,6 +139,9 @@ jobs:
               raise SystemExit(
                   f"decision changed: expected {expected}, observed {decision}"
               )
+
+          if result["trust_diff"]["summary"]["package_count_after"] == 0:
+              raise SystemExit("Candidate snapshot unexpectedly empty")
 
           summary = result["summary"]
           lines = [
