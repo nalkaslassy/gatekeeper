@@ -21,6 +21,7 @@ import yaml
 
 from ..models import AnalyzerResult, Finding, Severity
 from ..policy import Policy
+from ..yaml_utils import load_yaml_file
 from .dependency_confusion import run_dependency_confusion
 from .osv import run_osv
 from .python_manifests import (
@@ -198,17 +199,19 @@ def _pnpm_install_script_packages(repo: Path) -> list[tuple[str, str]]:
     path = repo / "pnpm-lock.yaml"
     if not path.exists():
         return []
-    try:
-        data = yaml.safe_load(path.read_text()) or {}
-    except (yaml.YAMLError, OSError):
-        return []
+    data = load_yaml_file(path)
     if not isinstance(data, dict):
-        return []
+        raise ValueError("pnpm lockfile must contain a YAML mapping")
 
     seen: set[tuple[str, str]] = set()
     out: list[tuple[str, str]] = []
     for section in ("packages", "snapshots"):
-        for key, meta in (data.get(section) or {}).items():
+        entries = data.get(section)
+        if entries is None:
+            continue
+        if not isinstance(entries, dict):
+            raise ValueError(f"pnpm lockfile {section} must be a mapping")
+        for key, meta in entries.items():
             if not isinstance(meta, dict) or not meta.get("requiresBuild"):
                 continue
             parsed = _parse_pnpm_key(key)
@@ -315,7 +318,11 @@ def run_lockfile(repo: Path, policy: Policy) -> AnalyzerResult:
 
     if pnpm_lock.exists() and policy.install_scripts != "allow":
         sev = Severity.HIGH if policy.install_scripts == "block" else Severity.MEDIUM
-        for pkg_name, version in _pnpm_install_script_packages(repo):
+        try:
+            packages = _pnpm_install_script_packages(repo)
+        except (yaml.YAMLError, OSError, ValueError, RecursionError) as exc:
+            return AnalyzerResult(name, ok=False, findings=findings, error=str(exc))
+        for pkg_name, version in packages:
             findings.append(
                 Finding(
                     category="supply_chain",
