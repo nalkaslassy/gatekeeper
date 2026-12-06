@@ -77,7 +77,7 @@ policy requires them. See the [complete workflow example](action/example-workflo
 Gatekeeper does not execute dependency code or replace vulnerability scanners.
 Trust-drift coverage is strongest for npm lockfiles; see the
 [coverage matrix and known limitations](docs/reference.md#supply-chain-coverage).
-Off-registry dependency-edge source specifications remain a documented gap.
+The released v0.1.1 does not model off-registry dependency-edge source specifications. The development branch adds explicit HTTP(S) edge-origin checks; see the [stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation) for scope and migration limits. pnpm and Yarn do not yet have trust snapshot adapters.
 
 ## Evaluation
 

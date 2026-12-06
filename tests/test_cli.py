@@ -301,3 +301,14 @@ def test_review_cli_accepts_explicit_trusted_baseline(fixture_repo, tmp_path):
     )
     assert result.exit_code == 1
     assert json.loads(result.output)["decision"] == "block"
+
+
+def test_invalid_lockfile_snapshot_exits_two_and_preserves_baseline(tmp_path):
+    baseline = tmp_path / ".gatekeeper-trust.json"
+    baseline.write_text("previous baseline")
+    (tmp_path / "package-lock.json").write_text("{")
+    result = runner.invoke(app, ["trust", "snapshot", str(tmp_path)])
+    assert result.exit_code == 2, result.output
+    assert "Invalid npm package-lock.json" in result.output
+    assert baseline.read_text() == "previous baseline"
+    assert "Traceback" not in result.output
