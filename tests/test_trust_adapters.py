@@ -22,7 +22,7 @@ def test_adapters_preserve_mixed_repository_schema(tmp_path):
          "source": "https://registry.npmjs.org/demo/-/demo-1.0.0.tgz",
          "source_kind": "registry", "integrity": "sha512-example",
          "install_script": False, "dependency_count": 1,
-         "required_dependencies": ["child"]},
+         "required_dependencies": ["child"], "external_edge_origins": {}},
         {"ecosystem": "pypi", "name": "requests", "locator": "requests",
          "version": "2.31.0", "direct": True, "source": None,
          "source_kind": "registry", "integrity": None, "install_script": None,

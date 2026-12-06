@@ -6,6 +6,9 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+### Added
+- Record explicit external HTTP(S) dependency-edge origins in npm trust snapshots and detect newly introduced origins on new packages or packages with an edge-aware baseline. Legacy snapshots remain readable; rebaseline after review to enable comparison for existing packages. Historical benchmark fixtures remain unchanged.
+
 ### Fixed
 - Reject malformed npm lockfiles instead of silently producing empty trust snapshots.
 - Correct root versus nested npm dependency classification and legacy v1 required edges.
