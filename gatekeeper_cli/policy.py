@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from .models import Severity
+from .yaml_utils import load_yaml_file
 
 POLICY_FILENAME = "gatekeeper.yaml"
 
@@ -121,8 +122,8 @@ def load_policy(repo_path: Path, explicit: Path | None = None) -> Policy:
         return Policy()
 
     try:
-        data = yaml.safe_load(path.read_text()) or {}
-    except yaml.YAMLError as exc:
+        data = load_yaml_file(path) or {}
+    except (yaml.YAMLError, OSError) as exc:
         raise ValueError(f"Invalid YAML in {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{path} must contain a YAML mapping at the top level")
