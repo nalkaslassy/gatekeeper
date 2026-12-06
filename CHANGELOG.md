@@ -6,12 +6,15 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-06
+
 ### Changed
 - Separate npm and Python trust snapshot adapters from the trust comparison engine without changing the snapshot schema.
 - Add voluntary early adopter feedback with privacy guidance.
 
 ### Fixed
 - Apply bounded safe YAML parsing to repository policies and pnpm lockfiles.
+- Bound integer scalar length and YAML parsing resources to reduce exposure to CVE-2026-142207 and related resource-exhaustion inputs.
 - Report invalid policy structures and lockfile parsing failures instead of treating them as successful analysis.
 - Add regression coverage for resource limits, safe construction and ordinary YAML merges.
 
