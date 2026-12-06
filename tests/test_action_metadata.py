@@ -113,7 +113,8 @@ def test_ci_validates_both_publish_artifacts():
     assert "twine check dist/*" in ci
     assert "pip install dist/*.whl" in ci
     assert "pip install dist/*.tar.gz" in ci
-    assert 'version("gatekeeper-trust-drift") == "0.1.1"' in ci
+    assert 'Path("pyproject.toml").read_text()' in ci
+    assert 'version("gatekeeper-trust-drift") == expected' in ci
 
 
 def test_release_refuses_tag_version_mismatch():
