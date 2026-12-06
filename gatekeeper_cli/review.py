@@ -58,7 +58,7 @@ def review_repository(
         )
 
     baseline = load_trust_snapshot(trust_path)
-    current = build_trust_snapshot(repo)
+    current = build_trust_snapshot(repo, baseline=baseline)
     trust_diff = compare_trust_snapshots(baseline, current)
 
     events: list[dict[str, Any]] = [

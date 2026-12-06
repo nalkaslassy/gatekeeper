@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from typer.testing import CliRunner
 
 from gatekeeper_cli.main import app
@@ -312,3 +314,55 @@ def test_invalid_lockfile_snapshot_exits_two_and_preserves_baseline(tmp_path):
     assert "Invalid npm package-lock.json" in result.output
     assert baseline.read_text() == "previous baseline"
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("filename", ["pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb"])
+def test_unsupported_js_lockfile_cannot_pass_trust_review(tmp_path, filename):
+    (tmp_path / ".gatekeeper-trust.json").write_text(json.dumps({
+        "schema_version": 1, "packages": [],
+    }))
+    (tmp_path / filename).write_text("")
+    # A mixed Python repository must not hide the unsupported JS coverage.
+    (tmp_path / "requirements.txt").write_text("requests==2.32.0\n")
+    for args in (["trust", "snapshot"], ["trust", "diff"], ["review"]):
+        result = runner.invoke(app, [*args, str(tmp_path)])
+        assert result.exit_code == 2, result.output
+        assert "Unsupported JavaScript lockfile" in result.output
+
+
+def test_missing_lockfile_for_declared_dependencies_fails_snapshot(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies":{"demo":"1"}}')
+    result = runner.invoke(app, ["trust", "snapshot", str(tmp_path)])
+    assert result.exit_code == 2, result.output
+    assert "Missing package-lock.json" in result.output
+
+
+def test_previously_reviewed_lockfile_removal_fails_closed(tmp_path):
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {
+        "": {}, "node_modules/demo": {"version": "1"},
+    }}))
+    assert runner.invoke(app, ["trust", "snapshot", str(tmp_path)]).exit_code == 0
+    lock.unlink()
+    for args in (["trust", "diff"], ["review"]):
+        result = runner.invoke(app, [*args, str(tmp_path)])
+        assert result.exit_code == 2, result.output
+        assert "Previously reviewed npm lockfile is missing" in result.output
+
+
+def test_legitimate_removal_of_all_npm_dependencies_passes(tmp_path):
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {
+        "": {}, "node_modules/demo": {"version": "1"},
+    }}))
+    assert runner.invoke(app, ["trust", "snapshot", str(tmp_path)]).exit_code == 0
+    lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {"": {}}}))
+    result = runner.invoke(app, ["review", str(tmp_path), "--format", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["decision"] == "pass"
+
+
+def test_python_only_trust_review_still_passes(tmp_path):
+    (tmp_path / "requirements.txt").write_text("requests==2.32.0\n")
+    assert runner.invoke(app, ["trust", "snapshot", str(tmp_path)]).exit_code == 0
+    assert runner.invoke(app, ["review", str(tmp_path)]).exit_code == 0

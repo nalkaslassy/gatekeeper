@@ -63,6 +63,10 @@ def _npm_direct_names(repo: Path) -> set[str]:
 def snapshot(repo: Path) -> list[dict[str, Any]]:
     lock = repo / "package-lock.json"
     if not lock.exists():
+        if any((repo / name).exists() for name in ("pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb")):
+            raise ValueError("Unsupported JavaScript lockfile for trust review; package-lock.json is required")
+        if _npm_direct_names(repo):
+            raise ValueError("Missing package-lock.json for declared JavaScript dependencies")
         return []
     try:
         data = json.loads(lock.read_text(encoding="utf-8"))
