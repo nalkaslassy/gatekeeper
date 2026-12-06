@@ -6,6 +6,9 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+### Performance
+- Index duplicate dependency instances by locator and fingerprint instead of repeatedly scanning and removing list entries.
+
 ### Added
 - Record explicit external HTTP(S) dependency-edge origins in npm trust snapshots and detect newly introduced origins on new packages or packages with an edge-aware baseline. Legacy snapshots remain readable; rebaseline after review to enable comparison for existing packages. Historical benchmark fixtures remain unchanged.
 

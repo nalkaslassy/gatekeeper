@@ -108,42 +108,43 @@ def _match_group(
     single remaining before/after instance is paired for normal version bumps.
     Ambiguous leftovers are reported as removed/added instead of guessing.
     """
-    old = list(before)
-    new = list(after)
+    # Index positions rather than repeatedly searching and removing dictionaries.
+    # Insertion order preserves the previous deterministic traversal order.
+    old = dict(enumerate(before))
+    new = dict(enumerate(after))
     pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
 
     new_by_locator = {
-        str(pkg.get("locator")): pkg
-        for pkg in new
+        str(pkg["locator"]): index
+        for index, pkg in new.items()
         if pkg.get("locator") is not None
     }
-    for pkg in list(old):
+    for index, pkg in list(old.items()):
         locator = pkg.get("locator")
         if locator is None:
             continue
         match = new_by_locator.get(str(locator))
         if match is not None and match in new:
-            pairs.append((pkg, match))
-            old.remove(pkg)
-            new.remove(match)
+            pairs.append((old.pop(index), new.pop(match)))
 
-    for pkg in list(old):
-        fingerprint = _same_package_fingerprint(pkg)
-        matches = [
-            candidate
-            for candidate in new
-            if _same_package_fingerprint(candidate) == fingerprint
-        ]
-        if len(matches) == 1:
-            match = matches[0]
-            pairs.append((pkg, match))
-            old.remove(pkg)
-            new.remove(match)
+    # Index remaining fingerprints once, then consume unique candidates.
+    # Malformed, unhashable fingerprint fields are invalid snapshot data.
+    by_fingerprint: dict[tuple[Any, ...], set[int]] = {}
+    try:
+        for index, pkg in new.items():
+            by_fingerprint.setdefault(_same_package_fingerprint(pkg), set()).add(index)
+        for index, pkg in list(old.items()):
+            matches = by_fingerprint.get(_same_package_fingerprint(pkg))
+            if matches is not None and len(matches) == 1:
+                match = matches.pop()
+                pairs.append((old.pop(index), new.pop(match)))
+    except TypeError as exc:
+        raise ValueError("Invalid trust snapshot package fingerprint") from exc
 
     if len(old) == 1 and len(new) == 1:
-        pairs.append((old.pop(), new.pop()))
+        pairs.append((old.popitem()[1], new.popitem()[1]))
 
-    return pairs, old, new
+    return pairs, list(old.values()), list(new.values())
 
 
 def _new_external_edges(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
