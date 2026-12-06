@@ -110,4 +110,6 @@ Bug reports and reproducible detection gaps are welcome through
 [GitHub Issues](https://github.com/nalkaslassy/gatekeeper/issues).
 Please report unpatched vulnerabilities privately as described in the security policy.
 
+Tried Gatekeeper? [Share early adopter feedback](https://github.com/nalkaslassy/gatekeeper/issues/new?template=early_adopter.yml), even if setup failed or you decided not to keep using it. Feedback is voluntary; do not include private repository data.
+
 Released under the [MIT license](LICENSE).
