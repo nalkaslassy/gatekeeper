@@ -52,8 +52,11 @@ jobs:
           /tmp/gatekeeper-wheel/bin/pip install dist/*.whl
           /tmp/gatekeeper-wheel/bin/python - <<'PY'
           from importlib.metadata import metadata, version
+          from pathlib import Path
+          import tomllib
 
-          assert version("gatekeeper-trust-drift") == "0.1.1"
+          expected = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert version("gatekeeper-trust-drift") == expected
           assert metadata("gatekeeper-trust-drift")["Name"] == "gatekeeper-trust-drift"
           PY
           /tmp/gatekeeper-wheel/bin/gatekeeper version
