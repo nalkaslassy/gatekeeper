@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .trust_adapters import ADAPTERS
+from .trust_adapters.common import _http_origin
 
 TRUST_FILENAME = ".gatekeeper-trust.json"
 TRUST_SCHEMA_VERSION = 1
@@ -213,6 +214,15 @@ def compare_trust_snapshots(
                 "critical", "integrity-removed-same-version", after,
                 "Integrity verification data disappeared without a version change.",
             ))
+        elif (
+            key[0] == "npm" and "integrity" in fields
+            and before.get("integrity") and not after.get("integrity")
+            and after.get("source_kind") in {"registry", "url"}
+        ):
+            risk_events.append(_event(
+                "high", "integrity-removed-on-upgrade", after,
+                "Integrity verification data disappeared during a version change.",
+            ))
         if "source_kind" in fields:
             risk_events.append(_event(
                 "high", "source-kind-changed", after,
@@ -228,6 +238,14 @@ def compare_trust_snapshots(
                 "Package source changed without a version change "
                 f"({before.get('source')!r} -> {after.get('source')!r}).",
             ))
+        elif key[0] == "npm" and "source" in fields:
+            old_origin = _http_origin(before.get("source"))
+            new_origin = _http_origin(after.get("source"))
+            if old_origin and new_origin and old_origin != new_origin:
+                risk_events.append(_event(
+                    "high", "source-origin-changed", after,
+                    "Package download origin changed during a version change.",
+                ))
         if before.get("install_script") is False and after.get("install_script") is True:
             risk_events.append(_event(
                 "high", "install-script-added", after,

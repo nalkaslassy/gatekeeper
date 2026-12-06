@@ -32,9 +32,15 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
     if not lock.exists():
         return []
     try:
-        data = json.loads(lock.read_text())
-    except (json.JSONDecodeError, OSError):
-        return []
+        data = json.loads(lock.read_text(encoding="utf-8"))
+    except (ValueError, OSError, RecursionError) as exc:
+        raise ValueError("Invalid npm package-lock.json") from exc
+    if not isinstance(data, dict):
+        raise ValueError("Invalid npm package-lock.json: expected an object")
+    if data.get("lockfileVersion") not in (1, 2, 3):
+        raise ValueError("Unsupported npm lockfileVersion")
+    if data.get("lockfileVersion") in (2, 3) and not isinstance(data.get("packages"), dict):
+        raise ValueError("Invalid npm package-lock.json: missing packages object")
 
     direct = _npm_direct_names(repo)
     packages = data.get("packages")
@@ -66,7 +72,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 "name": name,
                 "locator": str(pkg_path),
                 "version": str(version),
-                "direct": name in direct,
+                "direct": pkg_path == f"node_modules/{name}" and name in direct,
                 "source": source,
                 "source_kind": _source_kind(
                     source,
@@ -98,7 +104,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
             )
             if version is not None:
                 source = meta.get("resolved")
-                child = meta.get("dependencies")
+                requires = meta.get("requires")
                 out.append({
                     "ecosystem": "npm",
                     "name": name,
@@ -114,14 +120,19 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                     ),
                     "integrity": meta.get("integrity"),
                     "install_script": None,
-                    "dependency_count": len(child) if isinstance(child, dict) else 0,
-                    "required_dependencies": sorted(child) if isinstance(child, dict) else [],
+                    "dependency_count": len(requires) if isinstance(requires, dict) else 0,
+                    "required_dependencies": sorted(requires) if isinstance(requires, dict) else [],
                 })
             child = meta.get("dependencies")
             if isinstance(child, dict):
                 walk(child, parent_locator=locator)
 
     deps = data.get("dependencies")
+    if deps is not None and not isinstance(deps, dict):
+        raise ValueError("Invalid npm package-lock.json: dependencies must be an object")
     if isinstance(deps, dict):
-        walk(deps, top_level=True)
+        try:
+            walk(deps, top_level=True)
+        except RecursionError as exc:
+            raise ValueError("npm dependency tree is too deeply nested") from exc
     return out
