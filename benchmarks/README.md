@@ -43,11 +43,29 @@ by the benchmark runner.
 | `node-ipc@10.1.1` | detected / REVIEW | new network + filesystem-write capabilities |
 | `browserift@16.3.3` | detected / REVIEW | new package with malicious preinstall |
 | `common-array-token@1.0.0` | detected / REVIEW | new package with postinstall execution |
-| `data-value@45.0.0` | **documented miss / PASS** | malicious off-registry dependency-edge source is not currently modeled |
+| `data-value@45.0.0` | **documented miss / PASS** | original frozen fixture omits dependency-edge origin metadata |
 
 The historical corpus deliberately includes the `data-value` miss. The benchmark
 must document limitations rather than be tuned until every historical case is
 green.
+
+## Post-baseline stabilization evaluation
+
+The original 40-case corpus remains unchanged for longitudinal comparison.
+The newer npm detector records explicit external HTTP(S) edge origins.
+A separate advisory-derived regression in `tests/test_npm_edge_origins.py`
+reconstructs the self-named external dependency described in
+[MAL-2026-15533](https://github.com/ossf/malicious-packages/blob/d75ebb673b0185a99abe46e9e4a60aaa467fa7d8/osv/malicious/npm/data-value/MAL-2026-15533.json)
+and [GHSA-rv73-wgh6-57xc](https://github.com/advisories/GHSA-rv73-wgh6-57xc).
+The records share the Amazon Inspector source. The fixture uses a reserved
+hostname, tests npm lockfile formats 1–3 through offline repository review,
+and includes an ordinary registry-range negative control. It is a mechanism
+reconstruction, not a recovered artifact or independent holdout incident.
+Passing this regression does not revise the original 90% historical score.
+Existing baselines without edge metadata must be reviewed and refreshed before
+matched-package edge-origin changes can be assessed. Same-origin path changes,
+non-HTTP(S) edge specs and package manifests absent from the lockfile are outside
+this detector's scope.
 
 Evidence URLs and the exact reconstruction basis for every case live beside the
 case in `gatekeeper_cli/benchmarks/cases.py`.

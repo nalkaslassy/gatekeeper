@@ -54,3 +54,56 @@ def test_legacy_baseline_does_not_claim_new_edge(tmp_path):
     del old["packages"][0]["external_edge_origins"]
     new = snapshot(tmp_path, "https://example.invalid/child.tgz")
     assert "external-dependency-edge-added" not in rules(old, new)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_advisory_reconstruction_offline_review(tmp_path, version):
+    """MAL-2026-15533: self-named dependency with an external HTTPS source.
+
+    Reconstructed from the public advisory; not the original artifact.
+    A reserved hostname replaces the live origin. No fetching or execution.
+    """
+    from gatekeeper_cli.review import review_repository
+    from gatekeeper_cli.trust import write_trust_snapshot
+
+    lock = {"lockfileVersion": version}
+    if version == 1:
+        lock["dependencies"] = {}
+    else:
+        lock["packages"] = {"": {}}
+    path = tmp_path / "package-lock.json"
+    path.write_text(json.dumps(lock))
+    write_trust_snapshot(tmp_path)
+    meta = {"version": "45.0.0"}
+    meta["requires" if version == 1 else "dependencies"] = {
+        "data-value": "https://example.invalid/data-value",
+    }
+    if version == 1:
+        lock["dependencies"]["data-value"] = meta
+    else:
+        lock["packages"]["node_modules/data-value"] = meta
+    path.write_text(json.dumps(lock))
+
+    def no_network(*args, **kwargs):
+        pytest.fail("offline review must not invoke npm inspection")
+
+    result = review_repository(tmp_path, npm_inspector=no_network)
+    assert result["decision"] == "block"
+    assert any(e["rule"] == "external-dependency-edge-added"
+               and e["package"] == "data-value" for e in result["events"])
+    assert result["summary"]["content_checks"] == 0
+
+    # Negative control: same name and version, ordinary registry range.
+    meta["requires" if version == 1 else "dependencies"]["data-value"] = "^1.0.0"
+    path.write_text(json.dumps(lock))
+    result = review_repository(tmp_path, npm_inspector=no_network)
+    assert result["decision"] == "pass"
+    assert not result["events"]
+
+
+@pytest.mark.parametrize("spec", ["^2.0.0", "~2.1.0", "latest", "npm:other@^2",
+    "https://registry.npmjs.org/child/-/child-2.tgz"])
+def test_benign_edge_upgrade_no_external_alert(tmp_path, spec):
+    old = snapshot(tmp_path, "^1")
+    new = snapshot(tmp_path, spec, package_version="2")
+    assert not rules(old, new)
