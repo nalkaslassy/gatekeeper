@@ -17,6 +17,7 @@ The project follows semantic versioning for published releases.
 - Bound integer scalar length and YAML parsing resources to reduce exposure to CVE-2026-142207 and related resource-exhaustion inputs.
 - Report invalid policy structures and lockfile parsing failures instead of treating them as successful analysis.
 - Add regression coverage for resource limits, safe construction and ordinary YAML merges.
+- Make the wheel smoke test validate against the version declared in `pyproject.toml` instead of a hard-coded release number.
 
 ## [0.1.1] - 2026-12-04
 
