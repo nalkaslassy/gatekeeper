@@ -366,3 +366,69 @@ def test_python_only_trust_review_still_passes(tmp_path):
     (tmp_path / "requirements.txt").write_text("requests==2.32.0\n")
     assert runner.invoke(app, ["trust", "snapshot", str(tmp_path)]).exit_code == 0
     assert runner.invoke(app, ["review", str(tmp_path)]).exit_code == 0
+
+
+@pytest.mark.parametrize("change", [
+    None, {"ecosystem": "unknown"}, {"name": []}, {"version": None},
+    {"source_kind": []}, {"direct": "false"}, {"locator": []},
+    {"source": {}}, {"integrity": []}, {"install_script": 1},
+    {"dependency_count": -1}, {"required_dependencies": [{}]},
+    {"external_edge_origins": {"child": "https://example.invalid"}},
+])
+def test_invalid_persisted_baseline_returns_execution_error(tmp_path, change):
+    pkg = {"ecosystem": "npm", "name": "demo", "version": "1", "source_kind": "registry",
+           "direct": True, "locator": "node_modules/demo"}
+    lock = {"lockfileVersion": 3, "packages": {"node_modules/demo": {"version": "1"}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    baseline = {"schema_version": 1, "packages": [None if change is None else {**pkg, **change}]}
+    (tmp_path / ".gatekeeper-trust.json").write_text(json.dumps(baseline))
+    for args in (["review"], ["trust", "diff"]):
+        result = runner.invoke(app, [*args, str(tmp_path)])
+        assert result.exit_code == 2, result.output
+        assert "Invalid trust snapshot" in result.output
+
+
+@pytest.mark.parametrize("summary", [{"package_count": 99}, {"direct_count": True}, []])
+def test_inconsistent_persisted_summary_returns_execution_error(tmp_path, summary):
+    baseline = {"schema_version": 1, "packages": [], "summary": summary}
+    (tmp_path / ".gatekeeper-trust.json").write_text(json.dumps(baseline))
+    result = runner.invoke(app, ["review", str(tmp_path)])
+    assert result.exit_code == 2, result.output
+    assert "inconsistent summary" in result.output
+
+
+def test_duplicate_baseline_locator_returns_execution_error(tmp_path):
+    pkg = {"ecosystem": "npm", "name": "demo", "version": "1", "source_kind": "registry",
+           "direct": True, "locator": "node_modules/demo"}
+    (tmp_path / ".gatekeeper-trust.json").write_text(json.dumps({
+        "schema_version": 1, "packages": [pkg, {**pkg, "version": "2"}],
+    }))
+    result = runner.invoke(app, ["review", str(tmp_path)])
+    assert result.exit_code == 2, result.output
+    assert "duplicate" in result.output
+
+
+def test_legacy_baseline_without_optional_fields_remains_readable(tmp_path):
+    (tmp_path / "package-lock.json").write_text(json.dumps({
+        "lockfileVersion": 3, "packages": {"node_modules/demo": {"version": "1"}},
+    }))
+    (tmp_path / ".gatekeeper-trust.json").write_text(json.dumps({
+        "schema_version": 1, "packages": [{
+            "ecosystem": "npm", "name": "demo", "version": "1",
+            "source_kind": "registry", "direct": False,
+        }],
+    }))
+    result = runner.invoke(app, ["review", str(tmp_path), "--format", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["decision"] == "pass"
+
+
+def test_graph_expansion_uses_package_records_not_summary():
+    from gatekeeper_cli.trust import compare_trust_snapshots
+    packages = [{"ecosystem": "npm", "name": f"pkg-{i}", "version": "1",
+                 "source_kind": "registry", "direct": False} for i in range(50)]
+    diff = compare_trust_snapshots({"packages": [], "summary": {"package_count": 50}},
+                                  {"packages": packages, "summary": {"package_count": 0}})
+    assert diff["summary"]["package_count_before"] == 0
+    assert diff["summary"]["package_count_after"] == 50
+    assert any(e["rule"] == "dependency-graph-expansion" for e in diff["risk_events"])

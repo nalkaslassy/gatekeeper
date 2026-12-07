@@ -7,6 +7,9 @@ The project follows semantic versioning for published releases.
 ## [Unreleased]
 
 ### Fixed
+- Validate persisted trust snapshot records and summary counts before comparison; preserve legacy optional fields and derive graph expansion from actual package records.
+
+### Fixed
 - Reject missing or unsupported root JavaScript lockfiles during trust review and snapshot creation rather than silently omitting JavaScript dependency coverage.
 - Reject disappearance of a previously reviewed npm lockfile until the removal is reviewed.
 

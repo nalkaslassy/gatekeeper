@@ -52,17 +52,80 @@ def write_trust_snapshot(repo: Path, snapshot: dict[str, Any] | None = None) -> 
 
 def load_trust_snapshot(path: Path) -> dict[str, Any]:
     try:
-        doc = json.loads(path.read_text())
-    except (json.JSONDecodeError, OSError) as exc:
-        raise ValueError(f"Invalid trust snapshot {path}: {exc}") from exc
-    if not isinstance(doc, dict) or doc.get("schema_version") != TRUST_SCHEMA_VERSION:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, RecursionError) as exc:
+        raise ValueError(f"Invalid trust snapshot {path}: could not read JSON") from exc
+    if (not isinstance(doc, dict) or type(doc.get("schema_version")) is not int
+            or doc["schema_version"] != TRUST_SCHEMA_VERSION):
         raise ValueError(
             f"Unsupported trust snapshot schema in {path}; "
             f"expected schema_version={TRUST_SCHEMA_VERSION}"
         )
     if not isinstance(doc.get("packages"), list):
         raise ValueError(f"Invalid trust snapshot {path}: packages must be a list")
+    _validate_baseline_packages(doc["packages"], path)
+    if "summary" in doc:
+        summary = doc["summary"]
+        direct_count = sum(p["direct"] for p in doc["packages"])
+        expected = {
+            "package_count": len(doc["packages"]),
+            "direct_count": direct_count,
+            "transitive_count": len(doc["packages"]) - direct_count,
+        }
+        if not isinstance(summary, dict) or any(
+            key in summary and (type(summary[key]) is not int or summary[key] != value)
+            for key, value in expected.items()
+        ):
+            raise ValueError(f"Invalid trust snapshot {path}: inconsistent summary")
     return doc
+
+
+def _validate_baseline_packages(packages: list, path: Path) -> None:
+    """Reject corrupt persisted records; keep optional legacy fields readable."""
+    seen: set[tuple[str, str]] = set()
+    for index, package in enumerate(packages):
+        def invalid(field: str) -> ValueError:
+            return ValueError(f"Invalid trust snapshot {path}: package {index} has invalid {field}")
+
+        if not isinstance(package, dict):
+            raise invalid("record")
+        for field in ("ecosystem", "name", "version", "source_kind"):
+            value = package.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise invalid(field)
+        if package["ecosystem"] not in {"npm", "pypi"}:
+            raise invalid("ecosystem")
+        if type(package.get("direct")) is not bool:
+            raise invalid("direct")
+        for field in ("locator", "source", "integrity"):
+            value = package.get(field)
+            if value is not None and not isinstance(value, str):
+                raise invalid(field)
+        locator = package.get("locator")
+        if locator is not None:
+            key = (package["ecosystem"], locator)
+            if not locator.strip() or key in seen:
+                raise invalid("locator (empty or duplicate)")
+            seen.add(key)
+        value = package.get("install_script")
+        if value is not None and type(value) is not bool:
+            raise invalid("install_script")
+        value = package.get("dependency_count")
+        if value is not None and (type(value) is not int or value < 0):
+            raise invalid("dependency_count")
+        required = package.get("required_dependencies")
+        if required is not None and (
+            not isinstance(required, list) or any(not isinstance(n, str) for n in required)
+        ):
+            raise invalid("required_dependencies")
+        edges = package.get("external_edge_origins")
+        if "external_edge_origins" in package and (
+            not isinstance(edges, dict) or any(
+                not isinstance(origins, list) or any(not isinstance(o, str) for o in origins)
+                for origins in edges.values()
+            )
+        ):
+            raise invalid("external_edge_origins")
 
 
 def _groups(
@@ -330,16 +393,9 @@ def compare_trust_snapshots(
                 "New dependency executes lifecycle code during installation.",
             ))
 
-    old_total = int(
-        (baseline.get("summary") or {}).get(
-            "package_count", len(baseline.get("packages", []))
-        )
-    )
-    new_total = int(
-        (current.get("summary") or {}).get(
-            "package_count", len(current.get("packages", []))
-        )
-    )
+    # Package records, not caller-provided summary counts, are authoritative.
+    old_total = len(baseline.get("packages", []))
+    new_total = len(current.get("packages", []))
     total_delta = new_total - old_total
     if total_delta >= 20:
         risk_events.append({
