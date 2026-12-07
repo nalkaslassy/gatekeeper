@@ -81,6 +81,20 @@ jobs:
           path: benchmark-results.json
           if-no-files-found: error
 
+      - name: Profile complete offline review
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m gatekeeper_cli.benchmarks.performance --review > review-performance.json
+          cat review-performance.json
+
+      - name: Upload offline review performance evidence
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gatekeeper-review-performance
+          path: review-performance.json
+          if-no-files-found: error
+
       - name: Dogfood — Gatekeeper scans itself
         run: gatekeeper scan .
 
