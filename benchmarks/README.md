@@ -113,3 +113,15 @@ worst-case same-name groups (including relocated instances). The input is
 synthetic; results are not end-to-end lockfile or process-RSS measurements.
 Timing is informational, not a CI pass/fail threshold. Run on comparable hardware
 and interpreter versions when comparing results.
+
+Run `python -m gatekeeper_cli.benchmarks.performance --review` for complete
+synthetic offline CLI review wall time (including process startup, reading and
+validating a persisted baseline, parsing npm lockfile metadata, comparison,
+JSON rendering and captured output). At each size, test an ordinary version
+upgrade (PASS) and one newly introduced install-script flag (BLOCK). Fixture
+creation and baseline generation are excluded. Three trials are recorded;
+peak traced Python allocations are measured in a separate in-process review
+including JSON serialization, not subprocess RSS. CI on Python 3.12 uploads
+`gatekeeper-review-performance` with environment details and raw samples.
+Decision correctness is checked; timing remains informational rather than a
+flaky hard gate. These synthetic graphs do not represent all real repositories.
