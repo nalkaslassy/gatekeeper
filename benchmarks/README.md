@@ -160,3 +160,42 @@ statistics until adjudicated. Selection is purposive, not a random sample;
 unsupported lockfile-only projects and pairs with no package changes were excluded.
 No dependency installation or execution is required. This evaluation expansion
 does not alter the v0.1.2 production code or the original 40-case corpus.
+
+
+### First prospective observations — 2026-12-07
+
+[Evaluation run 47845149795](https://github.com/nalkaslassy/gatekeeper/actions/runs/47845149795)
+completed all nine jobs successfully. The four new observations are retained
+as follows (not a labeled benign test set):
+
+| Release pair | Added | Removed | Changed | Medium | Info | Decision |
+|---|---:|---:|---:|---:|---:|---|
+| jQuery 4.0.0 → 4.1.0 | 78 | 122 | 320 | 8 | 31 | REVIEW |
+| UUID 14.0.2 → 14.0.3 | 60 | 69 | 209 | 3 | 17 | REVIEW |
+| jsdom 30.1.3 → 31.0.0 | 8 | 18 | 41 | 1 | 0 | REVIEW |
+| Marked 18.2.1 → 18.3.0 | 0 | 4 | 39 | 0 | 1 | PASS |
+
+No high or critical events were emitted. Offline content checks were zero.
+A subsequent inspection of the pinned candidate manifests and old/new lockfiles
+confirmed all 12 medium events: 11 direct development dependencies acquired
+required dependency names during version changes, and one newly present
+transitive development dependency (`@parcel/watcher@2.6.0` in UUID) carried
+`hasInstallScript: true`. Each of the 12 candidate records was marked
+`dev: true` and resolved to the public npm registry.
+
+| Project | Medium-event packages | Verified metadata |
+|---|---|---|
+| jQuery | @babel/cli, @babel/core, @prantlf/jsonlint, archiver, eslint, jsdom, release-it, webpack | Direct devDependencies; new required edges |
+| jsdom | wireit | Direct devDependency; new glob-parent and picomatch edges |
+| UUID | @commitlint/cli, release-please | Direct devDependencies; new required edges |
+| UUID | @parcel/watcher | New transitive dev dependency; install-script flag |
+
+All medium events were consistent with lockfile evidence. This does not establish
+that the packages are safe, that the updates are malicious, or that developers
+would find all alerts actionable. Development dependencies can execute in CI
+and release workflows, so suppressing their warnings wholesale would be unsound.
+The observed pattern motivates evaluating whether report context (development
+versus runtime dependency) and grouping repetitive edge alerts would improve
+review usability. No detector threshold or production code was changed.
+An independent reviewer should assess usefulness before these cases are assigned
+benign labels or used in accuracy calculations.
