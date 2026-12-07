@@ -114,6 +114,19 @@ so the existing policy threshold can block the PR.
 
 See [evaluation methodology](evaluation.md) and the [v0.1 case study](case-study-v0.1-evaluation.md) for benchmark evidence and limitations.
 
+### Trust review coverage safeguards (development branch)
+
+The npm trust adapter reviews `package-lock.json` at the selected project root.
+Without it, declared JavaScript dependencies or an unsupported root lockfile
+(pnpm, Yarn, npm shrinkwrap or Bun) cause an execution error (exit 2), even
+when Python dependencies are present. If a trusted baseline contained npm
+packages, removal of its lockfile also causes an error; intentionally removing
+that project requires a separately reviewed baseline refresh. Removing all
+packages while retaining a valid empty npm lockfile remains supported.
+When multiple lockfiles coexist, only the npm package-lock is reviewed by the
+npm adapter. These checks do not discover nested projects or validate every
+manifest/lockfile relationship. Run separate reviews per project root.
+
 ## Supply-chain coverage
 
 What's covered today, and what still requires a human or a heavier tool:

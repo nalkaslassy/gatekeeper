@@ -7,6 +7,10 @@ The project follows semantic versioning for published releases.
 ## [Unreleased]
 
 ### Fixed
+- Reject missing or unsupported root JavaScript lockfiles during trust review and snapshot creation rather than silently omitting JavaScript dependency coverage.
+- Reject disappearance of a previously reviewed npm lockfile until the removal is reviewed.
+
+### Fixed
 - Reject malformed npm manifest dependency declarations and invalid nested lockfile metadata with explicit validation errors rather than silently discarding entries or crashing on unexpected types.
 
 ### Performance

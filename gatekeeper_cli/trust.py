@@ -20,7 +20,10 @@ from .trust_adapters.common import _http_origin
 TRUST_FILENAME = ".gatekeeper-trust.json"
 TRUST_SCHEMA_VERSION = 1
 
-def build_trust_snapshot(repo: Path) -> dict[str, Any]:
+def build_trust_snapshot(repo: Path, *, baseline: dict[str, Any] | None = None) -> dict[str, Any]:
+    if baseline is not None and not (repo / "package-lock.json").exists():
+        if any(isinstance(p, dict) and p.get("ecosystem") == "npm" for p in baseline.get("packages", [])):
+            raise ValueError("Previously reviewed npm lockfile is missing; review the removal before refreshing the baseline")
     packages = [package for adapter in ADAPTERS for package in adapter(repo)]
     packages.sort(
         key=lambda p: (
@@ -399,5 +402,5 @@ def compare_repo_to_baseline(repo: Path) -> dict[str, Any] | None:
     if not path.exists():
         return None
     baseline = load_trust_snapshot(path)
-    current = build_trust_snapshot(repo)
+    current = build_trust_snapshot(repo, baseline=baseline)
     return compare_trust_snapshots(baseline, current)
