@@ -80,6 +80,26 @@ jobs:
             baseline_ref: 73d5116de4e183be2fc59ca45f567da0bfca41a3
             candidate_ref: 5c0869f8ab352219eef03202b31a2fba6d957efc
             expected_decision: observe
+          - slug: cheerio-1.1.2-to-1.2.0
+            repository: cheeriojs/cheerio
+            baseline_ref: 6364a47674088c416bcd64afcf8b8b2f75d586fb
+            candidate_ref: e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc
+            expected_decision: observe
+          - slug: axios-1.21.1-to-1.22.0
+            repository: axios/axios
+            baseline_ref: 335e2f8464f58a3ab485486b8d6964fea3e3f30a
+            candidate_ref: c3ce6ee3de8fe82bed2141f14846e2722021865a
+            expected_decision: observe
+          - slug: nodemon-3.1.11-to-3.1.13
+            repository: remy/nodemon
+            baseline_ref: 8d927f105eca3d5db96b19cdbe0c6a6d8cfb9a5f
+            candidate_ref: 5c0371583925dc2c153ca6f23d886f3e7b109d41
+            expected_decision: observe
+          - slug: undici-8.12.3-to-8.14.1
+            repository: nodejs/undici
+            baseline_ref: ff9cc5e8556f488c045c884b4de367c5faed8522
+            candidate_ref: 25e65a1af44afaa2e1d4c616a5f66b0ed758145f
+            expected_decision: observe
 
     steps:
       - name: Check out Gatekeeper
@@ -151,7 +171,15 @@ jobs:
           with open("real-world-result.json") as fh:
               result = json.load(fh)
 
-          print(json.dumps(result, indent=2))
+          # Preserve the complete report as an artifact; log compact triage evidence.
+          from collections import Counter
+
+          print("EVALUATION_SUMMARY " + json.dumps({
+              "decision": result["decision"],
+              "summary": result["summary"],
+              "severity_counts": dict(Counter(e["severity"] for e in result["events"])),
+              "review_events": [e for e in result["events"] if e["severity"] != "info"],
+          }, sort_keys=True))
           decision = result["decision"]
           print(f"decision={decision}", file=open(os.environ["GITHUB_OUTPUT"], "a"))
 

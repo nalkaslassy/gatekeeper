@@ -199,3 +199,25 @@ versus runtime dependency) and grouping repetitive edge alerts would improve
 review usability. No detector threshold or production code was changed.
 An independent reviewer should assess usefulness before these cases are assigned
 benign labels or used in accuracy calculations.
+
+### Second prospective batch — selected before review
+
+Four additional npm v3 lockfile transitions were inspected for actual version
+changes before running Gatekeeper. They add two new repositories and two further
+transitions from existing repositories. The Undici baseline is the candidate
+commit from an existing regression; shared projects and commits are not
+independent samples.
+
+| Release pair | Baseline commit | Candidate commit | Version differences by locator |
+|---|---|---|---:|
+| cheerio-1.1.2-to-1.2.0 | [6364a47](https://github.com/cheeriojs/cheerio/tree/6364a47674088c416bcd64afcf8b8b2f75d586fb) | [e3c7aaf](https://github.com/cheeriojs/cheerio/tree/e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc) | 317 |
+| axios-1.21.1-to-1.22.0 | [335e2f8](https://github.com/axios/axios/tree/335e2f8464f58a3ab485486b8d6964fea3e3f30a) | [c3ce6ee](https://github.com/axios/axios/tree/c3ce6ee3de8fe82bed2141f14846e2722021865a) | 70 |
+| nodemon-3.1.11-to-3.1.13 | [8d927f1](https://github.com/remy/nodemon/tree/8d927f105eca3d5db96b19cdbe0c6a6d8cfb9a5f) | [5c03715](https://github.com/remy/nodemon/tree/5c0371583925dc2c153ca6f23d886f3e7b109d41) | 526 |
+| undici-8.12.3-to-8.14.1 | [ff9cc5e](https://github.com/nodejs/undici/tree/ff9cc5e8556f488c045c884b4de367c5faed8522) | [25e65a1](https://github.com/nodejs/undici/tree/25e65a1af44afaa2e1d4c616a5f66b0ed758145f) | 16 |
+
+The matrix now contains 13 transitions from 11 repositories (five fixed
+regressions and eight prospective observations). The four new outcomes are
+pending CI; no benign labels or desired decisions have been assigned. Compact
+severity counts and non-informational events are written to job logs for triage;
+complete JSON reports remain available as artifacts. No production behavior or
+release candidate has changed.

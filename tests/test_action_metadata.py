@@ -98,13 +98,19 @@ def test_ci_persists_benchmark_evidence():
 
 def test_real_world_evaluation_uses_immutable_external_refs():
     workflow = Path(".github/workflows/real-world-eval.yml").read_text()
-    # Five fixed regressions plus four prospective observations, all pinned.
-    assert workflow.count("repository: ") >= 9
-    refs = re.findall(r"(?:baseline_ref|candidate_ref):\s*([0-9a-f]{40})", workflow)
-    assert len(refs) == 18
-    assert len(set(refs)) == 18
-    expected = re.findall(r"expected_decision:\s*(pass|review|block|observe)", workflow)
-    assert expected == ["pass"] * 5 + ["observe"] * 4
+    cases = yaml.safe_load(workflow)["jobs"]["evaluate"]["strategy"]["matrix"]["include"]
+    assert len(cases) == 13
+    assert len({case["slug"] for case in cases}) == len(cases)
+    # Adjacent transitions may legitimately share a release commit.
+    pairs = {(c["repository"], c["baseline_ref"], c["candidate_ref"]) for c in cases}
+    assert len(pairs) == len(cases)
+    for case in cases:
+        assert re.fullmatch(r"[0-9a-f]{40}", case["baseline_ref"])
+        assert re.fullmatch(r"[0-9a-f]{40}", case["candidate_ref"])
+        assert case["baseline_ref"] != case["candidate_ref"]
+    assert [c["expected_decision"] for c in cases] == ["pass"] * 5 + ["observe"] * 8
+    assert "EVALUATION_SUMMARY" in workflow
+    assert "severity_counts" in workflow
     assert 'expected != "observe" and decision != expected' in workflow
     assert "Observation case had no modeled package changes" in workflow
     assert "workflow_dispatch:" in workflow
