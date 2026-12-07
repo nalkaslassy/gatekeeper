@@ -1,12 +1,7 @@
 name: Public release smoke
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/public-release-smoke.yml"
-  release:
-    types: [published]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -16,7 +11,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out caller repository
+      - name: Check out exact release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
@@ -25,10 +20,14 @@ jobs:
           python-version: "3.12"
 
       - name: Verify clean install from public PyPI
+        shell: bash
         run: |
+          VERSION="$(python -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"])')"
+          test "${GITHUB_REF_TYPE}" = tag
+          test "${GITHUB_REF_NAME}" = "v${VERSION}"
           python -m venv "${RUNNER_TEMP}/gatekeeper-public"
-          "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --no-cache-dir             "gatekeeper-trust-drift[analyzers]==0.1.1"
-          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version |             grep -Fx "gatekeeper 0.1.1"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --index-url https://pypi.org/simple --no-cache-dir "gatekeeper-trust-drift==${VERSION}"
+          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version | grep -Fx "gatekeeper ${VERSION}"
 
       - name: Prepare a trusted smoke-test repository
         run: |
@@ -36,15 +35,34 @@ jobs:
           "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" trust snapshot smoke-target
           test -f smoke-target/.gatekeeper-trust.json
 
-      - name: Verify published GitHub Action
+      - name: Verify tagged composite Action with default package version
         id: gatekeeper
-        uses: nalkaslassy/gatekeeper@v0.1.1
+        uses: ./ # exact checked-out release
         with:
           path: "smoke-target"
 
-      - name: Require expected public Action decision
+      - name: Verify PASS and BLOCK on the public package
         env:
           DECISION: ${{ steps.gatekeeper.outputs.decision }}
         run: |
           test "$DECISION" = "pass"
-          echo "Published Gatekeeper action returned PASS."
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("smoke-target/package-lock.json")
+          lock = json.loads(path.read_text())
+          lock["packages"]["node_modules/left-pad"]["hasInstallScript"] = True
+          path.write_text(json.dumps(lock))
+          PY
+          set +e
+          "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" review smoke-target --format json > blocked.json
+          CODE=$?
+          set -e
+          test "$CODE" -eq 1
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("blocked.json").read_text())
+          assert report["decision"] == "block"
+          assert any(e["rule"] == "install-script-added" for e in report["events"])
+          PY

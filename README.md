@@ -16,10 +16,10 @@ registry integrity and compares static capabilities without executing package co
 
 ## Quickstart
 
-Requires Python 3.10 or later. From your repository:
+Requires Python 3.10 or later. These instructions target v0.1.2 once published; see [releases](https://github.com/nalkaslassy/gatekeeper/releases) for availability. From your repository:
 
 ```bash
-pip install "gatekeeper-trust-drift[analyzers]==0.1.1"
+pip install "gatekeeper-trust-drift[analyzers]==0.1.2"
 gatekeeper policy init .
 gatekeeper trust snapshot .
 git add gatekeeper.yaml .gatekeeper-trust.json
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nalkaslassy/gatekeeper@v0.1.1
+      - uses: nalkaslassy/gatekeeper@v0.1.2
 ```
 
 The Action reads the snapshot from the exact pull request event base commit,
@@ -77,7 +77,19 @@ policy requires them. See the [complete workflow example](action/example-workflo
 Gatekeeper does not execute dependency code or replace vulnerability scanners.
 Trust-drift coverage is strongest for npm lockfiles; see the
 [coverage matrix and known limitations](docs/reference.md#supply-chain-coverage).
-The released v0.1.1 does not model off-registry dependency-edge source specifications. The development branch adds explicit HTTP(S) edge-origin checks; see the [stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation) for scope and migration limits. pnpm and Yarn do not yet have trust snapshot adapters. In the development branch, a root JavaScript project with declared dependencies but no package-lock.json, or with only an unsupported JavaScript lockfile, returns an execution error rather than a misleading PASS. Review scope is the selected directory; nested projects require separate reviews.
+Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the
+[stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation)
+for limitations. pnpm and Yarn do not yet have trust snapshot adapters.
+Root JavaScript projects with declared dependencies but no package-lock.json,
+or only an unsupported lockfile, return an execution error. Review scope is
+the selected directory; nested projects require separate reviews.
+
+### Upgrading from v0.1.1
+
+Review the dependency state at a trusted commit and regenerate its snapshot
+with v0.1.2 before enabling the upgraded gate. Legacy snapshots remain readable,
+but missing edge-origin metadata limits matched-package edge comparisons.
+Do not regenerate a baseline from an unreviewed candidate change.
 
 ## Evaluation
 

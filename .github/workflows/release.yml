@@ -85,3 +85,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
             --generate-notes
+
+  public-smoke:
+    needs: github-release
+    uses: ./.github/workflows/public-release-smoke.yml # same tagged commit

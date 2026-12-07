@@ -6,40 +6,28 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
-### Fixed
-- Validate persisted trust snapshot records and summary counts before comparison; preserve legacy optional fields and derive graph expansion from actual package records.
-
-### Fixed
-- Reject missing or unsupported root JavaScript lockfiles during trust review and snapshot creation rather than silently omitting JavaScript dependency coverage.
-- Reject disappearance of a previously reviewed npm lockfile until the removal is reviewed.
-
-### Fixed
-- Reject malformed npm manifest dependency declarations and invalid nested lockfile metadata with explicit validation errors rather than silently discarding entries or crashing on unexpected types.
-
-### Performance
-- Index duplicate dependency instances by locator and fingerprint instead of repeatedly scanning and removing list entries.
+## [0.1.2] - 2026-12-07
 
 ### Added
-- Record explicit external HTTP(S) dependency-edge origins in npm trust snapshots and detect newly introduced origins on new packages or packages with an edge-aware baseline. Legacy snapshots remain readable; rebaseline after review to enable comparison for existing packages. Historical benchmark fixtures remain unchanged.
-
-### Fixed
-- Reject malformed npm lockfiles instead of silently producing empty trust snapshots.
-- Correct root versus nested npm dependency classification and legacy v1 required edges.
-- Detect npm integrity removal and HTTP origin changes across version upgrades.
-- Classify the public npm registry by its exact HTTPS origin, not a hostname substring.
-
-## [0.1.2] - 2026-12-06
+- Detect newly introduced explicit external HTTP(S) dependency-edge origins in npm lockfiles. Existing baselines remain readable; review and refresh them to enable matched-package edge-origin comparisons.
+- Advisory-derived offline review regression for the documented data-value mechanism, with negative controls. Preserve the original historical benchmark and its recorded miss.
+- Reproducible full offline CLI review profiling through 10,000 synthetic dependencies, with CI evidence.
+- Voluntary early adopter feedback with privacy guidance.
 
 ### Changed
-- Separate npm and Python trust snapshot adapters from the trust comparison engine without changing the snapshot schema.
-- Add voluntary early adopter feedback with privacy guidance.
+- Separate npm and Python trust snapshot adapters from the comparison engine without changing the snapshot schema.
+- Index dependency instance matching by locator and fingerprint instead of repeatedly scanning lists.
+- Align package, Action and installation examples; verify the tagged release's public PyPI package and composite Action in the publishing pipeline.
 
 ### Fixed
-- Apply bounded safe YAML parsing to repository policies and pnpm lockfiles.
-- Bound integer scalar length and YAML parsing resources to reduce exposure to CVE-2026-142207 and related resource-exhaustion inputs.
-- Report invalid policy structures and lockfile parsing failures instead of treating them as successful analysis.
-- Add regression coverage for resource limits, safe construction and ordinary YAML merges.
-- Make the wheel smoke test validate against the version declared in `pyproject.toml` instead of a hard-coded release number.
+- Apply bounded safe YAML parsing to policies and pnpm lockfiles, including resource and integer scalar limits.
+- Reject malformed npm manifests, lockfiles and nested metadata; report snapshot generation errors without silently replacing the baseline.
+- Reject missing or unsupported root JavaScript lockfiles during trust review and snapshot creation; reject disappearance of a previously reviewed npm lockfile.
+- Validate persisted trust snapshot records and summary counts while retaining legacy optional fields; calculate graph expansion from package records.
+- Correct root versus nested npm dependency classification and legacy v1 required edges.
+- Detect npm integrity removal and HTTP origin changes across version upgrades; classify the public npm registry by exact HTTPS origin.
+- Run external integration evaluations for adapter changes and require actual nonempty npm snapshots.
+- Make wheel smoke verification follow the package version.
 
 ## [0.1.1] - 2026-12-04
 

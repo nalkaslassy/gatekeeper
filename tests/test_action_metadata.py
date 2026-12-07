@@ -37,6 +37,7 @@ def test_executable_workflows_pin_external_actions_to_commit_shas():
         Path(".github/workflows/ci.yml"),
         Path(".github/workflows/release.yml"),
         Path(".github/workflows/real-world-eval.yml"),
+        Path(".github/workflows/public-release-smoke.yml"),
     ]
     uses_pattern = re.compile(r"^\s*uses:\s*([^@\s]+)@([^\s#]+)", re.MULTILINE)
     sha_pattern = re.compile(r"^[0-9a-f]{40}$")
@@ -77,6 +78,7 @@ def test_sha_pins_keep_version_comments():
         Path(".github/workflows/ci.yml"),
         Path(".github/workflows/release.yml"),
         Path(".github/workflows/real-world-eval.yml"),
+        Path(".github/workflows/public-release-smoke.yml"),
     ]
     for path in files:
         for line in path.read_text().splitlines():
@@ -132,3 +134,28 @@ def test_real_world_evaluation_runs_for_adapter_changes_and_requires_lockfiles()
     assert "test -f target-new/package-lock.json" in workflow
     assert "Expected nonempty npm baseline" in workflow
     assert "Candidate snapshot unexpectedly empty" in workflow
+
+
+def test_release_configuration_matches_package_version():
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
+    version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+    action = yaml.safe_load(Path("action.yml").read_text())
+    assert action["inputs"]["version"]["default"] == version
+    assert f"gatekeeper@v{version}" in Path("action/example-workflow.yml").read_text()
+    assert f"=={version}" in Path("README.md").read_text()
+    assert f"## [{version}]" in Path("CHANGELOG.md").read_text()
+
+
+def test_public_smoke_is_called_from_release_and_uses_tagged_action():
+    release = yaml.safe_load(Path(".github/workflows/release.yml").read_text())
+    assert release["jobs"]["public-smoke"]["needs"] == "github-release"
+    assert release["jobs"]["public-smoke"]["uses"] == "./.github/workflows/public-release-smoke.yml"
+    smoke = Path(".github/workflows/public-release-smoke.yml").read_text()
+    assert "workflow_call:" in smoke
+    assert "uses: ./ " in smoke
+    assert "GITHUB_REF_NAME" in smoke
+    assert "https://pypi.org/simple" in smoke
+    assert 'test "$CODE" -eq 1' in smoke
