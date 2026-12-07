@@ -135,3 +135,67 @@ for 100 / 1,000 / 5,000 / 10,000 synthetic packages of 0.171 / 0.205 / 0.404 /
 for new install-script metadata. All 24 trial decisions matched expectations.
 At 10,000 packages peak separately traced Python allocations were about 76 MiB.
 These are synthetic observations on a single runner, not general latency or RSS guarantees.
+
+## Prospective full-lockfile evaluation expansion
+
+The original five full-lockfile integration cases retain their fixed regression
+expectations. The following four additional public release pairs were selected
+before observing Gatekeeper's verdict, based on root npm v3 lockfiles and actual
+package version differences (including added/removed locators). They are
+observational cases, not independently labeled benign or malicious examples.
+
+| Release pair | Baseline commit | Candidate commit | Version differences by locator |
+|---|---|---|---:|
+| jquery-4.0.0-to-4.1.0 | [4f2fae0](https://github.com/jquery/jquery/tree/4f2fae08f23b54ce09322e62e73cce6161b8d3cb) | [d81ebb2](https://github.com/jquery/jquery/tree/d81ebb2fb820cd15a3c195af5e0ca658eb1cee7c) | 528 |
+| uuid-14.0.2-to-14.0.3 | [fd59f02](https://github.com/uuidjs/uuid/tree/fd59f0277549d22cc7ec00a7b3b5c9bccb4d3c1d) | [993ff7b](https://github.com/uuidjs/uuid/tree/993ff7b64a289ef7f921ccafc8bb98ef9461d214) | 347 |
+| jsdom-30.1.3-to-31.0.0 | [058c0f5](https://github.com/jsdom/jsdom/tree/058c0f55f369a70bcb113d660ae562b9066f2d44) | [825fa8e](https://github.com/jsdom/jsdom/tree/825fa8efc1e29ec19e4c17a59d28abfb4aa3dc8e) | 67 |
+| marked-18.2.1-to-18.3.0 | [73d5116](https://github.com/markedjs/marked/tree/73d5116de4e183be2fc59ca45f567da0bfca41a3) | [5c0869f](https://github.com/markedjs/marked/tree/5c0869f8ab352219eef03202b31a2fba6d957efc) | 52 |
+
+The workflow retains PASS, REVIEW and BLOCK outcomes without forcing a preferred
+verdict for these four observations. It checks successful execution, valid
+exit-code/decision agreement and nonzero modeled package changes. Review each
+alert against the upstream change evidence before labeling false positives or
+useful findings. Do not include these four observations in benign accuracy
+statistics until adjudicated. Selection is purposive, not a random sample;
+unsupported lockfile-only projects and pairs with no package changes were excluded.
+No dependency installation or execution is required. This evaluation expansion
+does not alter the v0.1.2 production code or the original 40-case corpus.
+
+
+### First prospective observations — 2026-12-07
+
+[Evaluation run 47845149795](https://github.com/nalkaslassy/gatekeeper/actions/runs/47845149795)
+completed all nine jobs successfully. The four new observations are retained
+as follows (not a labeled benign test set):
+
+| Release pair | Added | Removed | Changed | Medium | Info | Decision |
+|---|---:|---:|---:|---:|---:|---|
+| jQuery 4.0.0 → 4.1.0 | 78 | 122 | 320 | 8 | 31 | REVIEW |
+| UUID 14.0.2 → 14.0.3 | 60 | 69 | 209 | 3 | 17 | REVIEW |
+| jsdom 30.1.3 → 31.0.0 | 8 | 18 | 41 | 1 | 0 | REVIEW |
+| Marked 18.2.1 → 18.3.0 | 0 | 4 | 39 | 0 | 1 | PASS |
+
+No high or critical events were emitted. Offline content checks were zero.
+A subsequent inspection of the pinned candidate manifests and old/new lockfiles
+confirmed all 12 medium events: 11 direct development dependencies acquired
+required dependency names during version changes, and one newly present
+transitive development dependency (`@parcel/watcher@2.6.0` in UUID) carried
+`hasInstallScript: true`. Each of the 12 candidate records was marked
+`dev: true` and resolved to the public npm registry.
+
+| Project | Medium-event packages | Verified metadata |
+|---|---|---|
+| jQuery | @babel/cli, @babel/core, @prantlf/jsonlint, archiver, eslint, jsdom, release-it, webpack | Direct devDependencies; new required edges |
+| jsdom | wireit | Direct devDependency; new glob-parent and picomatch edges |
+| UUID | @commitlint/cli, release-please | Direct devDependencies; new required edges |
+| UUID | @parcel/watcher | New transitive dev dependency; install-script flag |
+
+All medium events were consistent with lockfile evidence. This does not establish
+that the packages are safe, that the updates are malicious, or that developers
+would find all alerts actionable. Development dependencies can execute in CI
+and release workflows, so suppressing their warnings wholesale would be unsound.
+The observed pattern motivates evaluating whether report context (development
+versus runtime dependency) and grouping repetitive edge alerts would improve
+review usability. No detector threshold or production code was changed.
+An independent reviewer should assess usefulness before these cases are assigned
+benign labels or used in accuracy calculations.

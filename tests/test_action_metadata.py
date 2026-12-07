@@ -98,13 +98,15 @@ def test_ci_persists_benchmark_evidence():
 
 def test_real_world_evaluation_uses_immutable_external_refs():
     workflow = Path(".github/workflows/real-world-eval.yml").read_text()
-    # Five real public package-lock transitions, each pinned to two commit SHAs.
-    assert workflow.count("repository: ") >= 5
+    # Five fixed regressions plus four prospective observations, all pinned.
+    assert workflow.count("repository: ") >= 9
     refs = re.findall(r"(?:baseline_ref|candidate_ref):\s*([0-9a-f]{40})", workflow)
-    assert len(refs) == 10
-    assert len(set(refs)) == 10
-    expected = re.findall(r"expected_decision:\s*(pass|review|block)", workflow)
-    assert expected == ["pass", "pass", "pass", "pass", "pass"]
+    assert len(refs) == 18
+    assert len(set(refs)) == 18
+    expected = re.findall(r"expected_decision:\s*(pass|review|block|observe)", workflow)
+    assert expected == ["pass"] * 5 + ["observe"] * 4
+    assert 'expected != "observe" and decision != expected' in workflow
+    assert "Observation case had no modeled package changes" in workflow
     assert "workflow_dispatch:" in workflow
     assert "branches: [main]" in workflow
     assert "real-world-result.json" in workflow

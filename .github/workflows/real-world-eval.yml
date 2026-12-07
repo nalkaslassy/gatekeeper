@@ -60,6 +60,26 @@ jobs:
             baseline_ref: ba6d13ddb4243e5913367734f8c159089ffe7834
             candidate_ref: a5a7dc084d4d2b7932e85ca049c5204e50a2c721
             expected_decision: pass
+          - slug: jquery-4.0.0-to-4.1.0
+            repository: jquery/jquery
+            baseline_ref: 4f2fae08f23b54ce09322e62e73cce6161b8d3cb
+            candidate_ref: d81ebb2fb820cd15a3c195af5e0ca658eb1cee7c
+            expected_decision: observe
+          - slug: uuid-14.0.2-to-14.0.3
+            repository: uuidjs/uuid
+            baseline_ref: fd59f0277549d22cc7ec00a7b3b5c9bccb4d3c1d
+            candidate_ref: 993ff7b64a289ef7f921ccafc8bb98ef9461d214
+            expected_decision: observe
+          - slug: jsdom-30.1.3-to-31.0.0
+            repository: jsdom/jsdom
+            baseline_ref: 058c0f55f369a70bcb113d660ae562b9066f2d44
+            candidate_ref: 825fa8efc1e29ec19e4c17a59d28abfb4aa3dc8e
+            expected_decision: observe
+          - slug: marked-18.2.1-to-18.3.0
+            repository: markedjs/marked
+            baseline_ref: 73d5116de4e183be2fc59ca45f567da0bfca41a3
+            candidate_ref: 5c0869f8ab352219eef03202b31a2fba6d957efc
+            expected_decision: observe
 
     steps:
       - name: Check out Gatekeeper
@@ -117,12 +137,13 @@ jobs:
           CODE=$?
           set -e
 
-          if [ "$CODE" -eq 2 ]; then
+          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 1 ]; then
             cat real-world-result.json || true
             echo "Gatekeeper could not complete the real-world evaluation." >&2
             exit 2
           fi
 
+          export REVIEW_EXIT_CODE="$CODE"
           python - <<'PY'
           import json
           import os
@@ -135,7 +156,9 @@ jobs:
           print(f"decision={decision}", file=open(os.environ["GITHUB_OUTPUT"], "a"))
 
           expected = os.environ["EXPECTED_DECISION"]
-          if decision != expected:
+          if decision not in {"pass", "review", "block"} or int(os.environ["REVIEW_EXIT_CODE"]) != (1 if decision == "block" else 0):
+              raise SystemExit("Invalid decision or inconsistent CLI exit code")
+          if expected != "observe" and decision != expected:
               raise SystemExit(
                   f"decision changed: expected {expected}, observed {decision}"
               )
@@ -144,10 +167,13 @@ jobs:
               raise SystemExit("Candidate snapshot unexpectedly empty")
 
           summary = result["summary"]
+          if expected == "observe" and not any(summary[key] for key in ("packages_changed", "packages_added", "packages_removed")):
+              raise SystemExit("Observation case had no modeled package changes")
           lines = [
               f"## {os.environ['EVAL_SLUG']}: {decision.upper()}",
               "",
               f"- Repository: {os.environ['EVAL_REPOSITORY']}",
+              f"- Evaluation category: {'unadjudicated observation' if expected == 'observe' else 'fixed regression expectation'}",
               f"- Changed packages: {summary['packages_changed']}",
               f"- Added packages: {summary['packages_added']}",
               f"- Removed packages: {summary['packages_removed']}",
