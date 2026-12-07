@@ -127,6 +127,13 @@ When multiple lockfiles coexist, only the npm package-lock is reviewed by the
 npm adapter. These checks do not discover nested projects or validate every
 manifest/lockfile relationship. Run separate reviews per project root.
 
+Persisted trust snapshots are validated before review. Invalid record types, duplicate
+explicit package locators, unsupported ecosystems or inconsistent summary counts
+return an execution error. Legacy schema-v1 snapshots may omit optional fields
+such as locators and edge origins. Summary counts are derived from package records
+for graph-expansion decisions. Validation checks structure, not authenticity;
+continue to use a reviewed baseline from a trusted commit.
+
 ## Supply-chain coverage
 
 What's covered today, and what still requires a human or a heavier tool:
