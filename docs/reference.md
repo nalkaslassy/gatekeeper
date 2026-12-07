@@ -114,7 +114,7 @@ so the existing policy threshold can block the PR.
 
 See [evaluation methodology](evaluation.md) and the [v0.1 case study](case-study-v0.1-evaluation.md) for benchmark evidence and limitations.
 
-### Trust review coverage safeguards (development branch)
+### Trust review coverage safeguards (v0.1.2)
 
 The npm trust adapter reviews `package-lock.json` at the selected project root.
 Without it, declared JavaScript dependencies or an unsupported root lockfile
@@ -205,7 +205,9 @@ via [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC —
 no API token stored in the repo) whenever a matching `v*` tag is pushed.
 The workflow validates the tag/package version, wheel, and source distribution
 before publishing and creates the corresponding GitHub Release only after PyPI
-publication succeeds.
+publication succeeds. The release pipeline then verifies the public PyPI installation
+and the composite Action from the same tagged commit. For manual smoke verification,
+select a published version tag rather than main.
 
 ## Near-term roadmap
 

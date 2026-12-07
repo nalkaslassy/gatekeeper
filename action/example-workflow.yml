@@ -16,8 +16,8 @@ jobs:
       # Commit .gatekeeper-trust.json first:
       #   gatekeeper trust snapshot .
       - name: Review dependency trust drift
-        uses: nalkaslassy/gatekeeper@v0.1.1
+        uses: nalkaslassy/gatekeeper@v0.1.2
         with:
-          version: "0.1.1"
+          version: "0.1.2"
           # Set true only when you want npm registry-backed content comparison.
           online-content: "false"

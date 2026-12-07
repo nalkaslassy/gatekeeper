@@ -125,3 +125,13 @@ including JSON serialization, not subprocess RSS. CI on Python 3.12 uploads
 `gatekeeper-review-performance` with environment details and raw samples.
 Decision correctness is checked; timing remains informational rather than a
 flaky hard gate. These synthetic graphs do not represent all real repositories.
+
+### Recorded stabilization performance (2026-12-07)
+
+[PR #39 CI](https://github.com/nalkaslassy/gatekeeper/actions/runs/47836763554),
+Python 3.12.16 on Linux x86_64, measured median end-to-end offline review times
+for 100 / 1,000 / 5,000 / 10,000 synthetic packages of 0.171 / 0.205 / 0.404 /
+0.685 seconds for ordinary upgrades, and 0.172 / 0.208 / 0.378 / 0.663 seconds
+for new install-script metadata. All 24 trial decisions matched expectations.
+At 10,000 packages peak separately traced Python allocations were about 76 MiB.
+These are synthetic observations on a single runner, not general latency or RSS guarantees.
