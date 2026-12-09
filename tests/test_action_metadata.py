@@ -99,7 +99,7 @@ def test_ci_persists_benchmark_evidence():
 def test_real_world_evaluation_uses_immutable_external_refs():
     workflow = Path(".github/workflows/real-world-eval.yml").read_text()
     cases = yaml.safe_load(workflow)["jobs"]["evaluate"]["strategy"]["matrix"]["include"]
-    assert len(cases) == 13
+    assert len(cases) == 15
     assert len({case["slug"] for case in cases}) == len(cases)
     # Adjacent transitions may legitimately share a release commit.
     pairs = {(c["repository"], c["baseline_ref"], c["candidate_ref"]) for c in cases}
@@ -108,7 +108,7 @@ def test_real_world_evaluation_uses_immutable_external_refs():
         assert re.fullmatch(r"[0-9a-f]{40}", case["baseline_ref"])
         assert re.fullmatch(r"[0-9a-f]{40}", case["candidate_ref"])
         assert case["baseline_ref"] != case["candidate_ref"]
-    assert [c["expected_decision"] for c in cases] == ["pass"] * 5 + ["observe"] * 8
+    assert [c["expected_decision"] for c in cases] == ["pass"] * 5 + ["observe"] * 10
     assert "EVALUATION_SUMMARY" in workflow
     assert "severity_counts" in workflow
     assert 'expected != "observe" and decision != expected' in workflow

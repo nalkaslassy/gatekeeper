@@ -16,9 +16,9 @@ Evaluation therefore needs to test both sides of that question:
 
 ### 1. Public lockfile transitions
 
-These are the strongest benign fixtures because they preserve a compact form of
-a real repository dependency transition. The current corpus contains two:
-`npm/cli` and `axios/axios`.
+The frozen deterministic corpus contains two compact reproductions of public
+lockfile transitions (`npm/cli` and `axios/axios`). These are separate from
+the full-lockfile CI matrix described below; do not combine their counts.
 
 ### 2. Public package release transitions
 
@@ -47,13 +47,12 @@ Controlled cases test rule correctness. They are not historical compromises.
 Ten public npm incidents are represented using only facts supported by public
 incident evidence and only fields/capabilities Gatekeeper understands.
 
-The corpus intentionally keeps one current miss:
-`data-value@45.0.0`. Its malicious behavior is carried by an off-registry URL
-on a dependency edge. Gatekeeper records required edge names but does not yet
-record each edge's source specification.
-
-That miss is evidence for a possible future signal; it is **not** a reason to
-rush a feature into v0.1.
+The original frozen corpus retains one miss: `data-value@45.0.0`, whose
+fixture omitted the external dependency-edge source metadata. The v0.1.2
+release candidate adds a separate advisory-derived regression for explicit
+HTTP(S) edge origins. See the [benchmark documentation](../benchmarks/README.md#post-baseline-stabilization-evaluation)
+for scope, migration limits and the distinction between the frozen score
+and the newer mechanism reconstruction.
 
 ## Decision metrics
 
@@ -119,6 +118,18 @@ The historical `event-stream@3.3.6` reconstruction remains a REVIEW because
 real-world matrix now expects all five ordinary upgrades to PASS and will fail
 if that noise regression returns.
 
+### Prospective observations and reviewer assessment
+
+The fixed five-case matrix serves as a regression guard, not a holdout.
+Additional prospective release pairs are selected before observing decisions,
+require meaningful package changes, and retain PASS, REVIEW and BLOCK
+outcomes without forcing a preferred answer. See the
+[case inventory and observed results](../benchmarks/README.md).
+Use the [independent evaluation protocol](independent-evaluation.md) to
+assess usability and evidence support separately. Public release status is
+not proof of benignness; do not derive a false-positive rate from unlabeled
+observations.
+
 ## What the current corpus can support
 
 It can support statements such as:
@@ -141,7 +152,9 @@ It **cannot** support claims such as:
 
 Before making stronger adoption/performance claims:
 
-1. grow compact **full lockfile** benign transitions from 2 to at least 25;
+1. grow full public lockfile transitions in the external matrix to at least 25,
+   preserving the distinction between fixed regressions, observations and
+   independently adjudicated cases;
 2. grow historical reconstructions from 10 to at least 20;
 3. include pnpm and Yarn transitions where the available metadata permits a fair
    comparison;

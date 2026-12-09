@@ -100,6 +100,16 @@ jobs:
             baseline_ref: ff9cc5e8556f488c045c884b4de367c5faed8522
             candidate_ref: 25e65a1af44afaa2e1d4c616a5f66b0ed758145f
             expected_decision: observe
+          - slug: highlightjs-11.11.2-to-11.12.0
+            repository: highlightjs/highlight.js
+            baseline_ref: f273f007f85e2096de41c42bf40b870dcb5a5a05
+            candidate_ref: f7f7d3803bd898e37c017ffb881317f0cde04a70
+            expected_decision: observe
+          - slug: pdfjs-6.4.299-to-6.5.438
+            repository: mozilla/pdf.js
+            baseline_ref: d0991a0d53f3bb3a7307e3b83f279c1d117aafb3
+            candidate_ref: 0a4153349dc473ba950fc17941c5ca7eda43c1de
+            expected_decision: observe
 
     steps:
       - name: Check out Gatekeeper

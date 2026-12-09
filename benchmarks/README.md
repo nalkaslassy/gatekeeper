@@ -272,3 +272,22 @@ context in report usability work, then evaluate whether that changes reviewer
 effort; preserve security decisions until evidence supports recalibration.
 
 No production code or release version was changed.
+
+### Third prospective batch — selected 2026-12-09
+
+Two previously unrepresented public repositories were selected before
+observing review verdicts. Highlight.js expands the prospective sample to
+npm lockfile version 2. Both transitions contain actual package-version
+differences (including additions and removals), not just root release metadata.
+
+| Release pair | Baseline commit | Candidate commit | Lockfile version | Version differences by locator |
+|---|---|---|---:|---:|
+| highlightjs-11.11.2-to-11.12.0 | [f273f00](https://github.com/highlightjs/highlight.js/tree/f273f007f85e2096de41c42bf40b870dcb5a5a05) | [f7f7d38](https://github.com/highlightjs/highlight.js/tree/f7f7d3803bd898e37c017ffb881317f0cde04a70) | 2 | 95 |
+| pdfjs-6.4.299-to-6.5.438 | [d0991a0](https://github.com/mozilla/pdf.js/tree/d0991a0d53f3bb3a7307e3b83f279c1d117aafb3) | [0a41533](https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de) | 3 | 231 |
+
+The expanded matrix contains 15 transitions across 13 repositories, including
+five fixed regression expectations and ten prospective observations. Two new
+outcomes are pending execution. The selection is purposive, not a random
+sample. See [independent review protocol](../docs/independent-evaluation.md)
+for how to assess findings without labeling a release safe solely because
+it was published by an established project.
