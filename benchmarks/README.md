@@ -272,3 +272,67 @@ context in report usability work, then evaluate whether that changes reviewer
 effort; preserve security decisions until evidence supports recalibration.
 
 No production code or release version was changed.
+
+### Third prospective batch — selected 2026-12-09
+
+Two previously unrepresented public repositories were selected before
+observing review verdicts. Highlight.js expands the prospective sample to
+npm lockfile version 2. Both transitions contain actual package-version
+differences (including additions and removals), not just root release metadata.
+
+| Release pair | Baseline commit | Candidate commit | Lockfile version | Version differences by locator |
+|---|---|---|---:|---:|
+| highlightjs-11.11.2-to-11.12.0 | [f273f00](https://github.com/highlightjs/highlight.js/tree/f273f007f85e2096de41c42bf40b870dcb5a5a05) | [f7f7d38](https://github.com/highlightjs/highlight.js/tree/f7f7d3803bd898e37c017ffb881317f0cde04a70) | 2 | 95 |
+| pdfjs-6.4.299-to-6.5.438 | [d0991a0](https://github.com/mozilla/pdf.js/tree/d0991a0d53f3bb3a7307e3b83f279c1d117aafb3) | [0a41533](https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de) | 3 | 231 |
+
+The expanded matrix contains 15 transitions across 13 repositories, including
+five fixed regression expectations and ten prospective observations. The two new outcomes are recorded below. The selection is purposive, not a random
+sample. See [independent review protocol](../docs/independent-evaluation.md)
+for how to assess findings without labeling a release safe solely because
+it was published by an established project.
+
+
+### Third prospective observations — 2026-12-09
+
+[Evaluation run 48306535108](https://github.com/nalkaslassy/gatekeeper/actions/runs/48306535108)
+completed all 15 external integration jobs successfully.
+
+| Release pair | Added | Removed | Changed | Critical | Medium | Info | Decision |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Highlight.js 11.11.2 → 11.12.0 | 20 | 9 | 67 | 1 | 2 | 5 | BLOCK |
+| PDF.js 6.4.299 → 6.5.438 | 87 | 68 | 77 | 0 | 1 | 1 | REVIEW |
+
+The three medium findings were confirmed in the pinned manifests and lockfiles:
+Highlight.js upgraded del and mocha, adding required edges; PDF.js upgraded
+eslint-plugin-jsdoc, adding @es-joy/escodegen. All three are direct development
+dependencies marked dev in the candidate lockfile.
+
+#### Highlight.js integrity algorithm transition
+
+The old and new records for require-directory@2.1.1 have the same locator
+(node_modules/require-directory), version and canonical npm tarball URL.
+The old integrity is SHA-1 (sha1-jGStX9MNqxyXbiNE/+f3kqam30I=);
+the new integrity is SHA-512
+(sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==).
+See [old lockfile](https://github.com/highlightjs/highlight.js/blob/f273f007f85e2096de41c42bf40b870dcb5a5a05/package-lock.json)
+and [new lockfile](https://github.com/highlightjs/highlight.js/blob/f7f7d3803bd898e37c017ffb881317f0cde04a70/package-lock.json).
+
+This is a confirmed explanation defect: a difference between hashes using
+different algorithms does not prove that bytes differ. The existing rule's
+wording overstates what the offline evidence establishes. The observed BLOCK
+is retained. The package bytes have not yet been independently verified.
+A separate bounded verification step in this workflow will hash the same
+public tarball using both algorithms without extracting or executing it.
+A match to both recorded values would support algorithm migration for the
+currently served artifact; it cannot independently establish historical
+registry behavior. Network or verification failures are reported rather
+than interpreted as proof of equivalence.
+
+Across ten prospective observations, outcomes are 3 PASS, 5 REVIEW, 2 BLOCK;
+136 events (1 critical, 1 high, 24 medium, 110 informational). All 24 medium
+events involve development dependencies. These are descriptive results,
+not false-positive estimates. Prioritize algorithm-aware integrity reporting
+and bundle/relocation context in the next production release; never assume
+that a stronger algorithm alone proves unchanged contents.
+
+No production code or frozen benchmark expectations were changed.

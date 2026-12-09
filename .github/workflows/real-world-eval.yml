@@ -100,6 +100,16 @@ jobs:
             baseline_ref: ff9cc5e8556f488c045c884b4de367c5faed8522
             candidate_ref: 25e65a1af44afaa2e1d4c616a5f66b0ed758145f
             expected_decision: observe
+          - slug: highlightjs-11.11.2-to-11.12.0
+            repository: highlightjs/highlight.js
+            baseline_ref: f273f007f85e2096de41c42bf40b870dcb5a5a05
+            candidate_ref: f7f7d3803bd898e37c017ffb881317f0cde04a70
+            expected_decision: observe
+          - slug: pdfjs-6.4.299-to-6.5.438
+            repository: mozilla/pdf.js
+            baseline_ref: d0991a0d53f3bb3a7307e3b83f279c1d117aafb3
+            candidate_ref: 0a4153349dc473ba950fc17941c5ca7eda43c1de
+            expected_decision: observe
 
     steps:
       - name: Check out Gatekeeper
@@ -214,6 +224,56 @@ jobs:
           EVAL_SLUG: ${{ matrix.slug }}
           EVAL_REPOSITORY: ${{ matrix.repository }}
           EXPECTED_DECISION: ${{ matrix.expected_decision }}
+
+      - name: Verify observed integrity algorithm transition (evidence only)
+        if: matrix.slug == 'highlightjs-11.11.2-to-11.12.0'
+        run: |
+          python - <<'PY'
+          import base64
+          import hashlib
+          import json
+          from pathlib import Path
+          from urllib.request import HTTPRedirectHandler, build_opener
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise ValueError("Unexpected tarball redirect")
+
+          locator = "node_modules/require-directory"
+          url = "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz"
+          records = [
+              json.loads(Path(f"target-{side}/package-lock.json").read_text())["packages"][locator]
+              for side in ("old", "new")
+          ]
+          expected = [record["integrity"] for record in records]
+          result = {"package": "require-directory@2.1.1", "url": url,
+                    "expected": expected, "status": "unverified"}
+          try:
+              if any(record["resolved"] != url or record["version"] != "2.1.1" for record in records):
+                  raise ValueError("Unexpected pinned lockfile metadata")
+              with build_opener(NoRedirect()).open(url, timeout=15) as response:
+                  data = response.read(1024 * 1024 + 1)
+              if len(data) > 1024 * 1024:
+                  raise ValueError("Tarball exceeds 1 MiB evidence limit")
+              calculated = [
+                  alg + "-" + base64.b64encode(hashlib.new(alg, data).digest()).decode("ascii")
+                  for alg in ("sha1", "sha512")
+              ]
+              result.update(bytes=len(data), calculated=calculated,
+                            status="both-match" if calculated == expected else "mismatch")
+          except (OSError, ValueError) as exc:
+              result["error"] = type(exc).__name__
+          Path("integrity-evidence.json").write_text(json.dumps(result, indent=2) + "\n")
+          print("INTEGRITY_EVIDENCE " + json.dumps(result))
+          PY
+
+      - name: Upload integrity evidence
+        if: matrix.slug == 'highlightjs-11.11.2-to-11.12.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: highlightjs-integrity-evidence
+          path: integrity-evidence.json
+          if-no-files-found: error
 
       - name: Upload evaluation result
         if: always()
