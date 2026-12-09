@@ -336,3 +336,15 @@ and bundle/relocation context in the next production release; never assume
 that a stronger algorithm alone proves unchanged contents.
 
 No production code or frozen benchmark expectations were changed.
+
+### Verified integrity evidence — 2026-12-09
+
+[Verification job 148437952667](https://github.com/nalkaslassy/gatekeeper/actions/runs/48341789964/job/148437952667)
+retrieved 4,372 bytes from the pinned public registry URL and independently
+computed SHA-1 and SHA-512. Both calculated digests matched the respective
+old/new lockfile records exactly. No extraction or execution occurred. This
+supports a hash-algorithm migration for the currently served artifact, not a
+proof of historical registry behavior. The original prospective BLOCK and
+critical finding are retained as observed. The subsequent development correction
+separates recognized algorithm transitions from other integrity changes while
+retaining BLOCK. The frozen 40-case benchmark remains unchanged.
