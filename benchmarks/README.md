@@ -199,3 +199,76 @@ versus runtime dependency) and grouping repetitive edge alerts would improve
 review usability. No detector threshold or production code was changed.
 An independent reviewer should assess usefulness before these cases are assigned
 benign labels or used in accuracy calculations.
+
+### Second prospective batch — selected before review
+
+Four additional npm v3 lockfile transitions were inspected for actual version
+changes before running Gatekeeper. They add two new repositories and two further
+transitions from existing repositories. The Undici baseline is the candidate
+commit from an existing regression; shared projects and commits are not
+independent samples.
+
+| Release pair | Baseline commit | Candidate commit | Version differences by locator |
+|---|---|---|---:|
+| cheerio-1.1.2-to-1.2.0 | [6364a47](https://github.com/cheeriojs/cheerio/tree/6364a47674088c416bcd64afcf8b8b2f75d586fb) | [e3c7aaf](https://github.com/cheeriojs/cheerio/tree/e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc) | 317 |
+| axios-1.21.1-to-1.22.0 | [335e2f8](https://github.com/axios/axios/tree/335e2f8464f58a3ab485486b8d6964fea3e3f30a) | [c3ce6ee](https://github.com/axios/axios/tree/c3ce6ee3de8fe82bed2141f14846e2722021865a) | 70 |
+| nodemon-3.1.11-to-3.1.13 | [8d927f1](https://github.com/remy/nodemon/tree/8d927f105eca3d5db96b19cdbe0c6a6d8cfb9a5f) | [5c03715](https://github.com/remy/nodemon/tree/5c0371583925dc2c153ca6f23d886f3e7b109d41) | 526 |
+| undici-8.12.3-to-8.14.1 | [ff9cc5e](https://github.com/nodejs/undici/tree/ff9cc5e8556f488c045c884b4de367c5faed8522) | [25e65a1](https://github.com/nodejs/undici/tree/25e65a1af44afaa2e1d4c616a5f66b0ed758145f) | 16 |
+
+The matrix now contains 13 transitions from 11 repositories (five fixed
+regressions and eight prospective observations). No benign labels or desired decisions were assigned before evaluation. Compact
+severity counts and non-informational events are written to job logs for triage;
+complete JSON reports remain available as artifacts. No production behavior or
+release candidate has changed.
+
+
+### Second prospective observations — 2026-12-07
+
+[Evaluation run 47859012332](https://github.com/nalkaslassy/gatekeeper/actions/runs/47859012332)
+completed all 13 jobs successfully. The four new outcomes are:
+
+| Release pair | Added | Removed | Changed | High | Medium | Info | Decision |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Cheerio 1.1.2 → 1.2.0 | 41 | 76 | 200 | 0 | 8 | 12 | REVIEW |
+| Axios 1.21.1 → 1.22.0 | 2 | 2 | 66 | 0 | 0 | 1 | PASS |
+| Nodemon 3.1.11 → 3.1.13 | 174 | 170 | 179 | 1 | 1 | 42 | BLOCK |
+| Undici 8.12.3 → 8.14.1 | 3 | 1 | 12 | 0 | 0 | 0 | PASS |
+
+The nine medium findings were verified against the commit-pinned lockfiles and
+candidate manifests: Cheerio's eight direct development dependencies
+(@eslint/compat, @vitest/coverage-v8, @vitest/eslint-plugin, eslint-plugin-jsdoc,
+eslint-plugin-n, eslint-plugin-unicorn, jsdom, vitest) and Nodemon's
+semantic-release acquired required dependency names during version changes.
+All nine candidate records were marked dev and resolved to the public registry.
+
+#### Nodemon blocking finding: bundled-to-registry relocation
+
+The old lockfile has exactly one object-assign@4.1.1 instance, at
+`node_modules/npm/node_modules/object-assign`, marked `inBundle: true`
+and `dev: true`, with neither resolved URL nor integrity. The candidate has
+exactly one instance at `node_modules/object-assign`, marked `dev: true`
+with a public npm registry tarball URL and SHA-512 integrity. Its requiring
+parents also changed: the old instance was required by packages bundled
+inside npm, whereas the candidate root instance is required by mz.
+See the [baseline lockfile](https://github.com/remy/nodemon/blob/8d927f105eca3d5db96b19cdbe0c6a6d8cfb9a5f/package-lock.json)
+and [candidate lockfile](https://github.com/remy/nodemon/blob/5c0371583925dc2c153ca6f23d886f3e7b109d41/package-lock.json).
+
+The engine's same-name singleton fallback pairs these remaining instances
+despite their distinct locators. The resulting `source-changed-same-version`
+event is consistent with a source-field change, but the current snapshot does
+not capture bundle membership or parent provenance, so the explanation lacks
+important context. This is a plausible ordinary dependency graph restructuring,
+not evidence of a malicious replacement. Conversely the old bytes cannot be
+verified against the new integrity from these records alone. Retain the BLOCK
+and classify its practical usefulness as unresolved pending independent review.
+Do not weaken the rule or rewrite the recorded outcome.
+
+Across the eight prospective observations, outcomes are 3 PASS, 4 REVIEW,
+1 BLOCK, with 126 total events (1 high, 21 medium, 104 informational).
+All 21 medium findings concern development dependencies. These purposively
+selected transitions are not a labeled benign dataset, so these counts do not
+establish false-positive rates. Prioritize clearer provenance and dependency
+context in report usability work, then evaluate whether that changes reviewer
+effort; preserve security decisions until evidence supports recalibration.
+
+No production code or release version was changed.
