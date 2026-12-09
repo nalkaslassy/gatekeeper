@@ -14,6 +14,22 @@ became less trustworthy, not just what has a known advisory.
 Reviews are offline by default. Optional npm package-content inspection verifies
 registry integrity and compares static capabilities without executing package code.
 
+## Try the offline demo
+
+In a checkout of this repository, with Python 3.10+:
+
+```bash
+python -m pip install .
+python examples/offline_demo.py
+```
+
+The demo creates temporary synthetic npm lockfiles, snapshots a trusted state,
+and checks an ordinary update (PASS) and an added install script (BLOCK).
+It runs the actual CLI, checks exit codes and cleans up its temporary files.
+No target npm package is downloaded, installed or executed. The synthetic
+integrity values are not evidence about any real registry artifact.
+The initial Python package installation may require network access.
+
 ## Quickstart
 
 Requires Python 3.10 or later. These instructions target v0.1.2 once published; see [releases](https://github.com/nalkaslassy/gatekeeper/releases) for availability. From your repository:
@@ -114,6 +130,7 @@ python -m gatekeeper_cli.benchmarks.run
 | [Evaluation methodology](docs/evaluation.md) | Reproduction and interpretation |
 | [Evaluation case study](docs/case-study-v0.1-evaluation.md) | Results, calibration and documented miss |
 | [Benchmark corpus](benchmarks/README.md) | Case inventory |
+| [Independent evaluation](docs/independent-evaluation.md) | Voluntary reviewer protocol |
 | [Contributing](CONTRIBUTING.md) | Development and testing |
 | [Security policy](SECURITY.md) | Private vulnerability reporting |
 | [Changelog](CHANGELOG.md) | Release history |

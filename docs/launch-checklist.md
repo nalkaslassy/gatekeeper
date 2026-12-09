@@ -59,3 +59,40 @@ After launch, prioritize evidence over feature count:
 - [x] 25 benign benchmark transitions (2 compact public lockfile transitions + 23 package-level public release pairs)
 - [x] 10 historical incident reconstructions (including a retained documented miss)
 - [x] publish a technical case study with both detections and misses (`docs/case-study-v0.1-evaluation.md`)
+
+
+## Next early-adopter outreach (Reddit, HN, developer communities)
+
+The initial release checklist above records historical v0.1.0 work. The
+following is a bounded go/no-go checklist for inviting early adopters to the
+next release. It is not a claim of enterprise readiness.
+
+- [x] v0.1.2 stabilization candidate passed CI; offline performance measured
+  on synthetic graphs up to 10,000 packages.
+- [x] Fifteen full public lockfile evaluations executed; retain unfavorable
+  observations and their interpretation limits.
+- [x] Integrity algorithm reporting corrected in development; gate decisions
+  remain conservative.
+- [ ] Finish and validate the targeted npm finding context improvement.
+- [ ] Validate the self-contained offline demo in CI and in a clean environment
+  using the final published package.
+- [ ] Consolidate the intended launch release notes and synchronize the package,
+  Action and examples. Validate the exact release commit.
+- [ ] Publish the intended release and verify public PyPI installation, Action
+  behavior and PASS/BLOCK smoke tests. Confirm that README instructions work
+  against the published version.
+- [ ] Verify repository description, topics and private reporting route;
+  optional Discussions should not block outreach if Issues support feedback.
+- [ ] Prepare a concise, factual post with the working demo, limitations,
+  disclosed maintainer relationship and specific feedback request.
+- [ ] Check each community's current rules before posting; ask for feedback,
+  not upvotes, and avoid repetitive or unsolicited promotion.
+
+Proceed with early-adopter outreach after these product/communication gates
+are satisfied. Five independent reviewers, 25 full-lockfile evaluations,
+20 historical reconstructions and competitor comparisons are longer-term
+evaluation goals, not prerequisites for soliciting feedback. Do not imply
+that completed CI jobs are independent users or that reconstructed incidents
+establish a population detection rate. Do not claim unimplemented pnpm/Yarn
+trust adapters or general AI-supply-chain coverage. Log genuine feedback and
+installation failures; do not create synthetic adoption evidence.
