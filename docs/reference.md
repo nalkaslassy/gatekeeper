@@ -225,3 +225,15 @@ malware sandboxes, and large DevSecOps control planes are out of scope for now.
 
 See [design.md](design.md) for the focused architecture and scope.
 
+
+### Development-branch npm finding context
+
+For npm lockfile versions 2 and 3, snapshot records include the lockfile's
+`dev` and `inBundle` flags as `dev_only` and `in_bundle`. Events carry
+these fields when available, and text reports explain development-only and
+bundled status. A matched same-version source change can identify relocation
+and a previously bundled package. This is descriptive lockfile evidence, not
+verified runtime reachability or proof of identical package bytes. Missing
+flags in legacy snapshots and npm v1 are not assumed to establish history.
+Context is not a new detection rule: neither a development-only label nor
+bundle status lowers severity, and context-only changes do not trigger alerts.

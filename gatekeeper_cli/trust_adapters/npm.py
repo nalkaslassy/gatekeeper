@@ -39,7 +39,7 @@ def _validate_package(meta: Any) -> None:
         value = meta.get(field)
         if value is not None and not isinstance(value, str):
             raise ValueError(f"Invalid npm lockfile package entry: {field} must be a string")
-    for field in ("link", "hasInstallScript"):
+    for field in ("link", "hasInstallScript", "dev", "inBundle"):
         if field in meta and not isinstance(meta[field], bool):
             raise ValueError(f"Invalid npm lockfile package entry: {field} must be a boolean")
 
@@ -123,6 +123,8 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 "dependency_count": dep_count,
                 "required_dependencies": required_dependencies,
                 "external_edge_origins": _external_edge_origins(deps, optional, peer),
+                "dev_only": meta.get("dev", False),
+                "in_bundle": meta.get("inBundle", False),
             })
         return out
 
