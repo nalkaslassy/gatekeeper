@@ -9,6 +9,8 @@ changes ("trust drift") rather than treating every version bump as equally risky
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -224,6 +226,21 @@ def _new_external_edges(before: dict[str, Any], after: dict[str, Any]) -> list[s
                        or any(origin not in old[name] for origin in origins)))
 
 
+def _single_sri_algorithm(value: str) -> str | None:
+    """Recognize a single, well-formed npm SRI digest conservatively."""
+    sizes = {"sha1": 20, "sha256": 32, "sha384": 48, "sha512": 64}
+    algorithm, separator, encoded = value.partition("-")
+    if not separator or algorithm not in sizes:
+        return None
+    try:
+        digest = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    if len(digest) != sizes[algorithm]:
+        return None
+    return algorithm
+
+
 def compare_trust_snapshots(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -282,11 +299,27 @@ def compare_trust_snapshots(
             and before.get("integrity")
             and after.get("integrity")
         ):
-            risk_events.append(_event(
-                "critical", "integrity-changed-same-version", after,
-                "Integrity hash changed without a version change; the same package "
-                "version now resolves to different bytes.",
-            ))
+            old_algorithm = _single_sri_algorithm(before["integrity"]) if key[0] == "npm" else None
+            new_algorithm = _single_sri_algorithm(after["integrity"]) if key[0] == "npm" else None
+            if old_algorithm and new_algorithm and old_algorithm != new_algorithm:
+                # Different hash algorithms cannot establish byte equality or
+                # inequality offline. Never silently accept a migration.
+                strengths = {"sha1": 1, "sha256": 2, "sha384": 3, "sha512": 4}
+                severity = "high" if strengths[new_algorithm] > strengths[old_algorithm] else "critical"
+                risk_events.append(_event(
+                    severity, "integrity-algorithm-changed-same-version", after,
+                    f"Integrity algorithm changed from {old_algorithm} to {new_algorithm} "
+                    "without a version change. Verify both recorded digests against "
+                    "the same trusted artifact before approving; offline comparison "
+                    "cannot establish whether the bytes changed.",
+                ))
+            else:
+                risk_events.append(_event(
+                    "critical", "integrity-changed-same-version", after,
+                    "Recorded integrity changed without a version change. "
+                    "Verify the recorded digests and trusted artifact before approving; "
+                    "offline comparison does not verify package contents.",
+                ))
         elif (
             "integrity" in fields
             and before.get("version") == after.get("version")

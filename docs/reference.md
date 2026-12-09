@@ -99,7 +99,7 @@ dependency-count metadata, required dependency edges, and a stable npm lockfile
 locator so multiple installed versions of the same package are compared
 independently. High-signal drift includes:
 
-- integrity changing **or disappearing** without a version change (critical),
+- integrity changing or disappearing without a version change (normally critical); in the development branch, a recognized single-digest npm integrity algorithm change is reported separately (high for stronger algorithms, critical for weaker algorithms, both BLOCK). Verify both digests against a trusted artifact before approving; offline comparisons do not verify package bytes.
 - package source/source type appearing, disappearing, or changing,
 - a lifecycle install script appearing where none existed before,
 - a new direct Git/URL dependency, and

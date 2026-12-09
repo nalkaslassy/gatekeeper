@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+
+import pytest
 
 from gatekeeper_cli.trust import (
     TRUST_FILENAME,
@@ -423,3 +427,65 @@ def test_npm_local_link_and_workspace_sources_are_classified(tmp_path):
     assert linked["source_kind"] == "link"
     assert linked["version"] == "linked"
     assert _pkg(snap, "npm", "workspace-lib")["source_kind"] == "workspace"
+
+
+@pytest.mark.parametrize("old_algorithm,new_algorithm,severity", [
+    ("sha1", "sha512", "high"),
+    ("sha256", "sha384", "high"),
+    ("sha512", "sha1", "critical"),
+    ("sha384", "sha256", "critical"),
+])
+def test_integrity_algorithm_transition_stays_blocking(old_algorithm, new_algorithm, severity):
+    from gatekeeper_cli.review import _decision
+
+    def sri(algorithm):
+        return algorithm + "-" + base64.b64encode(
+            hashlib.new(algorithm, b"same synthetic artifact").digest()
+        ).decode("ascii")
+
+    package = {"ecosystem": "npm", "name": "demo", "version": "1.0.0",
+               "locator": "node_modules/demo", "direct": False,
+               "source_kind": "registry", "source": "https://registry.npmjs.org/demo/-/demo-1.0.0.tgz",
+               "integrity": sri(old_algorithm)}
+    result = compare_trust_snapshots(
+        {"packages": [package]},
+        {"packages": [{**package, "integrity": sri(new_algorithm)}]},
+    )
+    events = result["risk_events"]
+    assert len(events) == 1
+    assert events[0]["rule"] == "integrity-algorithm-changed-same-version"
+    assert events[0]["severity"] == severity
+    assert "cannot establish whether the bytes changed" in events[0]["message"]
+    assert _decision(events) == "block"
+
+
+@pytest.mark.parametrize("new_integrity", [
+    "sha512-invalid", "sha999-unknown", "sha512-invalid sha1-invalid",
+    "sha512-" + base64.b64encode(hashlib.sha512(b"different bytes").digest()).decode("ascii"),
+])
+def test_unrecognized_or_same_algorithm_integrity_change_remains_critical(new_integrity):
+    old = {"ecosystem": "npm", "name": "demo", "version": "1",
+           "direct": False, "source_kind": "registry",
+           "integrity": "sha512-" + base64.b64encode(hashlib.sha512(b"old bytes").digest()).decode("ascii")}
+    result = compare_trust_snapshots({"packages": [old]},
+        {"packages": [{**old, "integrity": new_integrity}]})
+    event = result["risk_events"][0]
+    assert event["rule"] == "integrity-changed-same-version"
+    assert event["severity"] == "critical"
+    assert "does not verify package contents" in event["message"]
+
+
+def test_observed_highlightjs_integrity_transition_preserves_block():
+    from gatekeeper_cli.review import _decision
+
+    old = {"ecosystem": "npm", "name": "require-directory", "version": "2.1.1",
+           "locator": "node_modules/require-directory", "direct": False,
+           "source_kind": "registry",
+           "source": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
+           "integrity": "sha1-jGStX9MNqxyXbiNE/+f3kqam30I="}
+    new = {**old, "integrity": (
+        "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q=="
+    )}
+    result = compare_trust_snapshots({"packages": [old]}, {"packages": [new]})
+    assert result["risk_events"][0]["rule"] == "integrity-algorithm-changed-same-version"
+    assert _decision(result["risk_events"]) == "block"
