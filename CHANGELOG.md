@@ -6,15 +6,11 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+## [0.1.2] - pending publication
+
 ### Added
 - Record npm v2/v3 development-only and bundled flags as contextual evidence; clarify matched same-version source changes involving relocation and previously bundled packages. Preserve severity and gate decisions.
-
-### Fixed
-- Distinguish valid single-digest npm integrity algorithm transitions from other same-version integrity changes; correct unsupported claims of byte changes. Stronger algorithm transitions remain BLOCK (high), weaker transitions remain critical/BLOCK. Other integrity changes remain critical.
-
-## [0.1.2] - 2026-12-07
-
-### Added
+- Add a reproducible offline PASS/BLOCK demo and independent evaluation protocol.
 - Detect newly introduced explicit external HTTP(S) dependency-edge origins in npm lockfiles. Existing baselines remain readable; review and refresh them to enable matched-package edge-origin comparisons.
 - Advisory-derived offline review regression for the documented data-value mechanism, with negative controls. Preserve the original historical benchmark and its recorded miss.
 - Reproducible full offline CLI review profiling through 10,000 synthetic dependencies, with CI evidence.
@@ -26,6 +22,7 @@ The project follows semantic versioning for published releases.
 - Align package, Action and installation examples; verify the tagged release's public PyPI package and composite Action in the publishing pipeline.
 
 ### Fixed
+- Distinguish valid single-digest npm integrity algorithm transitions from other same-version integrity changes; correct unsupported claims of byte changes. Stronger algorithm transitions remain BLOCK (high), weaker transitions remain critical/BLOCK. Other integrity changes remain critical.
 - Apply bounded safe YAML parsing to policies and pnpm lockfiles, including resource and integer scalar limits.
 - Reject malformed npm manifests, lockfiles and nested metadata; report snapshot generation errors without silently replacing the baseline.
 - Reject missing or unsupported root JavaScript lockfiles during trust review and snapshot creation; reject disappearance of a previously reviewed npm lockfile.

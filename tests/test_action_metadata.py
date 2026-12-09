@@ -167,3 +167,12 @@ def test_public_smoke_is_called_from_release_and_uses_tagged_action():
     assert "GITHUB_REF_NAME" in smoke
     assert "https://pypi.org/simple" in smoke
     assert 'test "$CODE" -eq 1' in smoke
+
+
+def test_release_demo_uses_installed_package_outside_source_tree():
+    ci = Path(".github/workflows/ci.yml").read_text()
+    smoke = Path(".github/workflows/public-release-smoke.yml").read_text()
+    assert '(cd "$RUNNER_TEMP" && /tmp/gatekeeper-wheel/bin/python "$GITHUB_WORKSPACE/examples/offline_demo.py")' in ci
+    assert '(cd "$RUNNER_TEMP" && /tmp/gatekeeper-sdist/bin/python "$GITHUB_WORKSPACE/examples/offline_demo.py")' in ci
+    assert 'cd "$RUNNER_TEMP"' in smoke
+    assert '"$RUNNER_TEMP/gatekeeper-public/bin/python" "$GITHUB_WORKSPACE/examples/offline_demo.py"' in smoke

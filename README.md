@@ -28,17 +28,16 @@ and checks an ordinary update (PASS) and an added install script (BLOCK).
 It runs the actual CLI, checks exit codes and cleans up its temporary files.
 No target npm package is downloaded, installed or executed. The synthetic
 integrity values are not evidence about any real registry artifact.
-The initial Python package installation may require network access.
+The initial Python package installation may require network access. For the released package instead of a source install, use the pinned PyPI command in Quickstart and run the demo from the matching release checkout.
 
 ## Quickstart
 
 Requires Python 3.10 or later. These instructions target v0.1.2 once published; see [releases](https://github.com/nalkaslassy/gatekeeper/releases) for availability. From your repository:
 
 ```bash
-pip install "gatekeeper-trust-drift[analyzers]==0.1.2"
-gatekeeper policy init .
+python -m pip install "gatekeeper-trust-drift==0.1.2"
 gatekeeper trust snapshot .
-git add gatekeeper.yaml .gatekeeper-trust.json
+git add .gatekeeper-trust.json
 ```
 
 Review and commit the initial snapshot only after establishing a trusted
@@ -112,9 +111,7 @@ Do not regenerate a baseline from an unreviewed candidate change.
 The documented deterministic corpus contains 25 benign transitions, five
 controlled mutations and ten reconstructed historical incidents. Nine of ten
 historical reconstructions were surfaced (five BLOCK, four REVIEW); one miss is
-retained. A separate five-case full-lockfile evaluation informed noise
-calibration. These small, curated samples are not universal detection or
-false-positive rates.
+retained. A separate full-lockfile evaluation includes 15 release transitions across 13 public repositories (five fixed regressions and ten prospective observations). The observations exposed integrity-algorithm and bundled-dependency context issues; see the [results and evidence](benchmarks/README.md). These curated samples are not universal detection or false-positive rates. Performance profiling measured approximately 0.69 seconds for a 10,000-package synthetic offline review on one CI runner; this is not a latency guarantee.
 
 ```bash
 pip install -e ".[analyzers,dev]"

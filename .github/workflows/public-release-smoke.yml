@@ -29,6 +29,11 @@ jobs:
           "${RUNNER_TEMP}/gatekeeper-public/bin/pip" install --index-url https://pypi.org/simple --no-cache-dir "gatekeeper-trust-drift==${VERSION}"
           "${RUNNER_TEMP}/gatekeeper-public/bin/gatekeeper" version | grep -Fx "gatekeeper ${VERSION}"
 
+      - name: Run public-package offline demo outside source checkout
+        run: |
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gatekeeper-public/bin/python" "$GITHUB_WORKSPACE/examples/offline_demo.py"
+
       - name: Prepare a trusted smoke-test repository
         run: |
           cp -R tests/fixtures/clean smoke-target

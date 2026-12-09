@@ -60,6 +60,7 @@ jobs:
           assert metadata("gatekeeper-trust-drift")["Name"] == "gatekeeper-trust-drift"
           PY
           /tmp/gatekeeper-wheel/bin/gatekeeper version
+          (cd "$RUNNER_TEMP" && /tmp/gatekeeper-wheel/bin/python "$GITHUB_WORKSPACE/examples/offline_demo.py")
 
       - name: Smoke-test built sdist
         if: matrix.python-version == '3.12'
@@ -67,6 +68,7 @@ jobs:
           python -m venv /tmp/gatekeeper-sdist
           /tmp/gatekeeper-sdist/bin/pip install dist/*.tar.gz
           /tmp/gatekeeper-sdist/bin/gatekeeper version
+          (cd "$RUNNER_TEMP" && /tmp/gatekeeper-sdist/bin/python "$GITHUB_WORKSPACE/examples/offline_demo.py")
 
       - name: Run trust-drift benchmark corpus
         run: |
