@@ -6,6 +6,9 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
+### Added
+- Record npm v2/v3 development-only and bundled flags as contextual evidence; clarify matched same-version source changes involving relocation and previously bundled packages. Preserve severity and gate decisions.
+
 ### Fixed
 - Distinguish valid single-digest npm integrity algorithm transitions from other same-version integrity changes; correct unsupported claims of byte changes. Stronger algorithm transitions remain BLOCK (high), weaker transitions remain critical/BLOCK. Other integrity changes remain critical.
 

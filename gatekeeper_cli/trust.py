@@ -109,9 +109,10 @@ def _validate_baseline_packages(packages: list, path: Path) -> None:
             if not locator.strip() or key in seen:
                 raise invalid("locator (empty or duplicate)")
             seen.add(key)
-        value = package.get("install_script")
-        if value is not None and type(value) is not bool:
-            raise invalid("install_script")
+        for field in ("install_script", "dev_only", "in_bundle"):
+            value = package.get(field)
+            if value is not None and type(value) is not bool:
+                raise invalid(field)
         value = package.get("dependency_count")
         if value is not None and (type(value) is not int or value < 0):
             raise invalid("dependency_count")
@@ -349,11 +350,19 @@ def compare_trust_snapshots(
             "source" in fields
             and before.get("version") == after.get("version")
         ):
-            risk_events.append(_event(
-                "high", "source-changed-same-version", after,
+            message = (
                 "Package source changed without a version change "
-                f"({before.get('source')!r} -> {after.get('source')!r}).",
-            ))
+                f"({before.get('source')!r} -> {after.get('source')!r})."
+            )
+            if (key[0] == "npm" and before.get("in_bundle") is True
+                    and after.get("in_bundle") is False):
+                message += " Previously bundled; now recorded as separately resolved."
+            if before.get("locator") and after.get("locator") and before["locator"] != after["locator"]:
+                message += (
+                    f" Locator changed ({before['locator']!r} -> {after['locator']!r}); "
+                    "matched by package identity, not proof of identical bytes."
+                )
+            risk_events.append(_event("high", "source-changed-same-version", after, message))
         elif key[0] == "npm" and "source" in fields:
             old_origin = _http_origin(before.get("source"))
             new_origin = _http_origin(after.get("source"))
@@ -475,7 +484,7 @@ def _event(
     package: dict[str, Any],
     message: str,
 ) -> dict[str, Any]:
-    return {
+    event = {
         "severity": severity,
         "rule": rule,
         "ecosystem": package.get("ecosystem"),
@@ -484,6 +493,15 @@ def _event(
         "version": package.get("version"),
         "message": message,
     }
+    if package.get("ecosystem") == "npm":
+        for field in ("dev_only", "in_bundle"):
+            if type(package.get(field)) is bool:
+                event[field] = package[field]
+        if package.get("dev_only") is True:
+            event["message"] += " Lockfile marks this dependency development-only; it may still execute in CI."
+        if package.get("in_bundle") is True:
+            event["message"] += " Lockfile marks this dependency as bundled."
+    return event
 
 
 def compare_repo_to_baseline(repo: Path) -> dict[str, Any] | None:
