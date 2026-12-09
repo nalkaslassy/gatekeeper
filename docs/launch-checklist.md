@@ -73,9 +73,9 @@ next release. It is not a claim of enterprise readiness.
   observations and their interpretation limits.
 - [x] Integrity algorithm reporting corrected in development; gate decisions
   remain conservative.
-- [ ] Finish and validate the targeted npm finding context improvement.
-- [ ] Validate the self-contained offline demo in CI and in a clean environment
-  using the final published package.
+- [x] Finish and validate the targeted npm finding context improvement (PR #45).
+- [x] Validate the self-contained offline demo in source CI (PR #46).
+- [ ] Verify the demo against the final published package in a clean environment.
 - [ ] Consolidate the intended launch release notes and synchronize the package,
   Action and examples. Validate the exact release commit.
 - [ ] Publish the intended release and verify public PyPI installation, Action
