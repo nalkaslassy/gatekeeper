@@ -88,9 +88,17 @@ dependency state and produces one decision:
 - **REVIEW** — non-blocking low/medium trust changes deserve human attention.
 - **BLOCK** — high/critical trust drift should fail the gate.
 
-For changed npm versions, add `--online-content` to fetch the two published
-tarballs over HTTPS, verify modern registry integrity, and include static
-package-content drift. Normal review remains offline.
+In a trusted local environment, add `--online-content` for changed registry-backed
+npm versions. This fetches both tarballs over HTTPS from the configured registry
+origin, verifies the strongest supported modern digest in registry metadata
+and independently verifies the corresponding trusted and candidate lockfile
+integrity values before static content comparison. Missing or unverifiable
+integrity fails the online review. Redirects and cross-origin tarball URLs
+are rejected; some registries that use CDNs are therefore unsupported.
+Use only an explicitly trusted registry and an isolated analysis environment;
+this is not a general network sandbox. Standalone `inspect npm` verifies
+registry metadata, not a repository lockfile. The composite Action rejects
+online-content mode on pull requests. Normal review remains offline.
 
 The current engine records package identity/version, direct-vs-transitive status,
 source type/URL (including registry, Git, URL, local, link, and workspace

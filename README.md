@@ -84,8 +84,10 @@ policy requires them. See the [complete workflow example](action/example-workflo
 
 - Detect package source and integrity changes, new install scripts, graph
   expansion and required dependency-edge changes.
-- Optionally inspect static npm package-content drift with
-  `gatekeeper review . --online-content`.
+- In a trusted local environment, optionally inspect static npm package-content
+  drift with `gatekeeper review . --online-content`. Both lockfile integrity
+  values must be present and verifiable; redirects and cross-origin tarballs
+  are rejected. The PR Action stays offline.
 - Supporting controls include lockfile and dependency-confusion checks,
   baseline-aware static analysis, optional OSV lookup and CycloneDX SBOMs.
 
