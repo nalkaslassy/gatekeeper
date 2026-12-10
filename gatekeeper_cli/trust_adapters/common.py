@@ -13,7 +13,8 @@ def _http_origin(source: str | None) -> tuple[str, str, int] | None:
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
             return None
         scheme = parsed.scheme.lower()
-        return scheme, parsed.hostname.lower(), parsed.port or (443 if scheme == "https" else 80)
+        port = parsed.port
+        return scheme, parsed.hostname.lower(), port if port is not None else (443 if scheme == "https" else 80)
     except ValueError:
         return None
 
@@ -40,7 +41,9 @@ def _source_kind(
         return "git"
     if ecosystem == "npm" and _http_origin(source) == ("https", "registry.npmjs.org", 443):
         return "registry"
-    if ecosystem == "pypi" and ("pypi.org" in value or "pythonhosted.org" in value):
+    if ecosystem == "pypi" and _http_origin(source) in {
+        ("https", "pypi.org", 443), ("https", "files.pythonhosted.org", 443),
+    }:
         return "registry"
     if value.startswith(("file:", "../", "./", "/")):
         return "local"

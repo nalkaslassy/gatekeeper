@@ -44,28 +44,41 @@ def _validate_package(meta: Any) -> None:
             raise ValueError(f"Invalid npm lockfile package entry: {field} must be a boolean")
 
 
-def _npm_direct_names(repo: Path) -> set[str]:
+_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+
+
+def _npm_manifest(repo: Path) -> dict[str, dict[str, str]] | None:
     path = repo / "package.json"
     if not path.exists():
-        return set()
+        return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (ValueError, OSError, RecursionError) as exc:
         raise ValueError("Invalid npm package.json") from exc
     if not isinstance(data, dict):
         raise ValueError("Invalid npm package.json: expected an object")
-    names: set[str] = set()
-    for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-        names.update(_dependency_specs(data.get(key), key))
-    return names
+    return {key: _dependency_specs(data.get(key), key) for key in _SECTIONS}
+
+
+def _check_root_coverage(manifest: dict[str, dict[str, str]] | None,
+                         packages: list[dict[str, Any]]) -> None:
+    if manifest is None:
+        return
+    required = (set(manifest["dependencies"]) | set(manifest["devDependencies"])) - set(manifest["optionalDependencies"])
+    present = {p["name"] for p in packages if p["locator"] == f"node_modules/{p['name']}"}
+    missing = sorted(required - present)
+    if missing:
+        raise ValueError("npm manifest dependencies missing root lockfile records: " + ", ".join(missing[:10]))
 
 
 def snapshot(repo: Path) -> list[dict[str, Any]]:
+    manifest = _npm_manifest(repo)
+    direct = {name for section in (manifest or {}).values() for name in section}
     lock = repo / "package-lock.json"
     if not lock.exists():
         if any((repo / name).exists() for name in ("pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb")):
             raise ValueError("Unsupported JavaScript lockfile for trust review; package-lock.json is required")
-        if _npm_direct_names(repo):
+        if direct:
             raise ValueError("Missing package-lock.json for declared JavaScript dependencies")
         return []
     try:
@@ -79,11 +92,19 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
     if data.get("lockfileVersion") in (2, 3) and not isinstance(data.get("packages"), dict):
         raise ValueError("Invalid npm package-lock.json: missing packages object")
 
-    direct = _npm_direct_names(repo)
     packages = data.get("packages")
     out: list[dict[str, Any]] = []
 
     if isinstance(packages, dict):
+        root = packages.get("")
+        if root is not None:
+            _validate_package(root)
+            # Real npm v2/v3 root records declare their dependency specs.
+            # Older/minimal lockfiles may omit root specs entirely.
+            if manifest is not None and any(key in root for key in _SECTIONS):
+                for key in _SECTIONS:
+                    if _dependency_specs(root.get(key), key) != manifest[key]:
+                        raise ValueError(f"npm manifest and lockfile root {key} disagree")
         for pkg_path, meta in packages.items():
             if not pkg_path or "node_modules/" not in pkg_path:
                 continue
@@ -93,8 +114,10 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 # package-lock link entries can omit a semver. Keep the linked
                 # dependency in the trust graph; source drift carries the path.
                 version = "linked"
-            if version is None:
-                continue
+            if not isinstance(version, str) or not version.strip():
+                raise ValueError(f"Missing npm package version at {pkg_path!r}")
+            if meta.get("link") is True and not meta.get("resolved"):
+                raise ValueError(f"Missing npm link target at {pkg_path!r}")
             name = pkg_path.rsplit("node_modules/", 1)[-1]
             source = meta.get("resolved")
             deps = _dependency_specs(meta.get("dependencies"), "dependencies")
@@ -126,6 +149,7 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 "dev_only": meta.get("dev", False),
                 "in_bundle": meta.get("inBundle", False),
             })
+        _check_root_coverage(manifest, out)
         return out
 
     # npm lockfileVersion 1 fallback.
@@ -142,6 +166,8 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
                 f"{parent_locator}/node_modules/{name}"
                 if parent_locator else f"node_modules/{name}"
             )
+            if not isinstance(version, str) or not version.strip():
+                raise ValueError(f"Missing npm package version at {locator!r}")
             if version is not None:
                 source = meta.get("resolved")
                 requires = _dependency_specs(meta.get("requires"), "requires")
@@ -178,4 +204,5 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
             walk(deps, top_level=True)
         except RecursionError as exc:
             raise ValueError("npm dependency tree is too deeply nested") from exc
+    _check_root_coverage(manifest, out)
     return out

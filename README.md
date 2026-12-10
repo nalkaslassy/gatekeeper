@@ -98,7 +98,10 @@ Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the
 [stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation)
 for limitations. pnpm and Yarn do not yet have trust snapshot adapters.
 Root JavaScript projects with declared dependencies but no package-lock.json,
-or only an unsupported lockfile, return an execution error. Review scope is
+or only an unsupported lockfile, return an execution error. Missing required
+root dependency records, incomplete package versions and conflicting root
+dependency specifications also fail review. These checks do not replace npm's
+own manifest/lockfile consistency validation. Review scope is
 the selected directory; nested projects require separate reviews.
 
 ### Upgrading from v0.1.1

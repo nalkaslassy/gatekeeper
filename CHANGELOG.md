@@ -22,6 +22,7 @@ The project follows semantic versioning for published releases.
 - Align package, Action and installation examples; verify the tagged release's public PyPI package and composite Action in the publishing pipeline.
 
 ### Fixed
+- Reject missing required npm root records, blank/missing versions, incomplete links and conflicting recorded root specifications; correct explicit port-zero and Python registry classification.
 - Distinguish valid single-digest npm integrity algorithm transitions from other same-version integrity changes; correct unsupported claims of byte changes. Stronger algorithm transitions remain BLOCK (high), weaker transitions remain critical/BLOCK. Other integrity changes remain critical.
 - Apply bounded safe YAML parsing to policies and pnpm lockfiles, including resource and integer scalar limits.
 - Reject malformed npm manifests, lockfiles and nested metadata; report snapshot generation errors without silently replacing the baseline.
