@@ -69,15 +69,20 @@ next release. It is not a claim of enterprise readiness.
 
 - [x] v0.1.2 stabilization candidate passed CI; offline performance measured
   on synthetic graphs up to 10,000 packages.
-- [x] Fifteen full public lockfile evaluations executed; retain unfavorable
-  observations and their interpretation limits.
+- [x] Fifteen external release pairs evaluated; retain unfavorable observations and
+  interpretation limits. Final coverage checks include 14 comparisons and one
+  independently confirmed metadata rejection, not 15 successful comparisons.
 - [x] Integrity algorithm reporting corrected in development; gate decisions
   remain conservative.
 - [x] Finish and validate the targeted npm finding context improvement (PR #45).
 - [x] Validate the self-contained offline demo in source CI (PR #46).
+- [x] Offline coverage and registry-origin hardening validated on the PR branch (#48).
+- [x] Online inspection constraints, lockfile integrity verification and Windows/macOS
+  isolated wheel demonstrations validated on the PR branch (#49).
+- [ ] Verify all changes together on the exact final release commit.
 - [ ] Verify the demo against the final published package in a clean environment.
-- [ ] Consolidate the intended launch release notes and synchronize the package,
-  Action and examples. Validate the exact release commit.
+- [x] Consolidate the intended launch release notes and synchronize the package,
+  Action and examples. Final release commit verification remains separate.
 - [ ] Publish the intended release and verify public PyPI installation, Action
   behavior and PASS/BLOCK smoke tests. Confirm that README instructions work
   against the published version.
