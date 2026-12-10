@@ -54,7 +54,7 @@ jobs:
             repository: jshttp/cookie
             baseline_ref: 51c485421a95ee796de6d8dab53a5ade0a20db8a
             candidate_ref: a437ef03993af559900010f62c294647589c29db
-            expected_decision: pass
+            expected_decision: coverage-error
           - slug: commander-15.0.0-to-15.1.0
             repository: tj/commander.js
             baseline_ref: ba6d13ddb4243e5913367734f8c159089ffe7834
@@ -141,7 +141,41 @@ jobs:
           path: target-new
           persist-credentials: false
 
+      - name: Verify independently confirmed inconsistent release metadata
+        if: matrix.expected_decision == 'coverage-error'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          evidence = []
+          for side in ("old", "new"):
+              root = Path(f"target-{side}")
+              manifest = json.loads((root / "package.json").read_text())
+              lock = json.loads((root / "package-lock.json").read_text())
+              declared = manifest["devDependencies"]["top-sites"]
+              recorded = lock["packages"][""]["devDependencies"]["top-sites"]
+              assert (declared, recorded) == ("1.1.225", "^1.1.225")
+              output = Path(f"coverage-{side}-baseline.json")
+              result = subprocess.run(
+                  ["gatekeeper", "trust", "snapshot", str(root), "--output", str(output)],
+                  capture_output=True, text=True, timeout=30,
+              )
+              assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+              assert "npm manifest and lockfile root devDependencies disagree" in result.stderr + result.stdout
+              assert not output.exists()
+              evidence.append({"side": side, "exit_code": result.returncode,
+                               "manifest_spec": declared, "lockfile_spec": recorded})
+          report = {"decision": "coverage-error", "stage": "snapshot",
+                    "reason": "recorded root devDependencies disagree", "evidence": evidence}
+          Path("real-world-result.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("EVALUATION_COVERAGE_ERROR " + json.dumps(report))
+          PY
+
       - name: Build trusted snapshot from old release
+        if: matrix.expected_decision != 'coverage-error'
         run: |
           test -f target-old/package-lock.json
           test -f target-new/package-lock.json
@@ -157,6 +191,7 @@ jobs:
           PY
 
       - name: Review candidate release
+        if: matrix.expected_decision != 'coverage-error'
         id: review
         shell: bash
         run: |

@@ -348,3 +348,20 @@ proof of historical registry behavior. The original prospective BLOCK and
 critical finding are retained as observed. The subsequent development correction
 separates recognized algorithm transitions from other integrity changes while
 retaining BLOCK. The frozen 40-case benchmark remains unchanged.
+
+### Final offline hardening: verified root specification mismatch — 2026-12-10
+
+The stricter structural checks in PR #48 ran on the same pinned matrix.
+[Run 48575965088](https://github.com/nalkaslassy/gatekeeper/actions/runs/48575965088)
+completed 14 review jobs successfully; the Cookie case failed at baseline
+creation. Direct comparison of both pinned Cookie package.json and lockfile
+root records confirms that top-sites is pinned to `1.1.225` in the manifest,
+but recorded as `^1.1.225` in the lockfile root devDependencies at both commits.
+The mismatch is not evidence of malicious code or necessarily an npm install
+failure. It is a conservative exact-specification consistency rejection.
+Keep the prior PASS observation as historical evidence; the current matrix
+expects exit 2 before a snapshot is written for both pinned releases, checks
+the exact mismatch, and persists a distinct coverage-error report. Do not
+count this as a successful trust comparison or as a BLOCK detection. Four
+fixed PASS regressions and ten prospective comparisons remain unchanged.
+The frozen 40-case benchmark is not relabeled.

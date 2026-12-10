@@ -114,9 +114,12 @@ the changed parent is a direct dependency, but records the same change as
 output without turning routine transitive graph churn into human-review work.
 
 The historical `event-stream@3.3.6` reconstruction remains a REVIEW because
-`event-stream` is the direct dependency whose required edge changed. The
-real-world matrix now expects all five ordinary upgrades to PASS and will fail
-if that noise regression returns.
+`event-stream` is the direct dependency whose required edge changed. The original real-world matrix expected all five ordinary upgrades to PASS.
+The final structural coverage checks identify an exact root specification
+disagreement in both pinned Cookie releases; that case now explicitly tests
+exit 2 before baseline creation rather than counting it as a successful trust
+comparison. Four fixed PASS cases remain. See the benchmark inventory for
+the original results and evidence.
 
 ### Prospective observations and reviewer assessment
 

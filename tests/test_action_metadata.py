@@ -108,7 +108,12 @@ def test_real_world_evaluation_uses_immutable_external_refs():
         assert re.fullmatch(r"[0-9a-f]{40}", case["baseline_ref"])
         assert re.fullmatch(r"[0-9a-f]{40}", case["candidate_ref"])
         assert case["baseline_ref"] != case["candidate_ref"]
-    assert [c["expected_decision"] for c in cases] == ["pass"] * 5 + ["observe"] * 10
+    assert [c["expected_decision"] for c in cases] == [
+        "pass", "pass", "pass", "coverage-error", "pass",
+    ] + ["observe"] * 10
+    assert "EVALUATION_COVERAGE_ERROR" in workflow
+    assert "assert result.returncode == 2" in workflow
+    assert "assert not output.exists()" in workflow
     assert "EVALUATION_SUMMARY" in workflow
     assert "severity_counts" in workflow
     assert 'expected != "observe" and decision != expected' in workflow
