@@ -11,6 +11,7 @@ files.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import io
@@ -20,10 +21,11 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .content import compare_content_snapshots, scan_content_files
+from .trust_adapters.common import _http_origin
 
 DEFAULT_REGISTRY = "https://registry.npmjs.org"
 DEFAULT_TIMEOUT_SECONDS = 20
@@ -55,10 +57,25 @@ def _read_limited(response: Any, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("refusing registry redirect before following it")
+
+
+def _https_origin(url: str) -> tuple[str, str, int]:
+    origin = _http_origin(url)
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError as exc:
+        raise ValueError("refusing non-HTTPS or invalid registry URL") from exc
+    if (origin is None or origin[0] != "https" or not origin[2]
+            or parsed.username is not None or parsed.password is not None):
+        raise ValueError("refusing non-HTTPS or invalid registry URL")
+    return origin
+
+
 def _open(url: str, *, timeout: int) -> Any:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError(f"refusing non-HTTPS or invalid URL: {url}")
+    _https_origin(url)
     request = urllib.request.Request(
         url,
         headers={
@@ -67,19 +84,14 @@ def _open(url: str, *, timeout: int) -> Any:
         },
     )
     try:
-        response = urllib.request.urlopen(request, timeout=timeout)  # nosec B310 -- HTTPS validated above
+        response = urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ValueError(f"network request failed for {url}: {exc}") from exc
 
-    # urllib follows redirects automatically. Re-validate the final URL so an
-    # HTTPS request cannot silently downgrade to plaintext HTTP.
-    final_url = response.geturl()
-    final = urllib.parse.urlparse(final_url)
-    if final.scheme != "https" or not final.netloc:
+    # Defense in depth: redirects are disabled before requests are sent.
+    if response.geturl() != url:
         response.close()
-        raise ValueError(
-            f"refusing redirect to non-HTTPS or invalid URL: {final_url}"
-        )
+        raise ValueError("refusing unexpected registry response URL")
     return response
 
 
@@ -95,6 +107,10 @@ def fetch_npm_version_metadata(
     registry: str = DEFAULT_REGISTRY,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> NpmVersionMetadata:
+    origin = _https_origin(registry)
+    parsed = urllib.parse.urlsplit(registry)
+    if parsed.query or parsed.fragment:
+        raise ValueError("registry base URL must not contain a query or fragment")
     base = registry.rstrip("/")
     url = f"{base}/{_encoded_package_name(package)}/{urllib.parse.quote(version, safe='')}"
     with _open(url, timeout=timeout) as response:
@@ -116,35 +132,38 @@ def fetch_npm_version_metadata(
             f"{actual_name}@{actual_version} for {package}@{version}"
         )
 
+    tarball_url = str(dist["tarball"])
+    if _https_origin(tarball_url) != origin:
+        raise ValueError("npm tarball URL does not match configured registry origin")
     return NpmVersionMetadata(
         name=actual_name,
         version=actual_version,
-        tarball_url=str(dist["tarball"]),
+        tarball_url=tarball_url,
         integrity=str(dist["integrity"]) if dist.get("integrity") else None,
     )
 
 
 def _verify_integrity(data: bytes, metadata: NpmVersionMetadata) -> str:
-    if metadata.integrity:
-        # Subresource Integrity can contain multiple space-separated digests.
-        for token in metadata.integrity.split():
-            if "-" not in token:
-                continue
-            algorithm, expected = token.split("-", 1)
-            if algorithm not in {"sha512", "sha384", "sha256"}:
-                continue
-            digest = hashlib.new(algorithm, data).digest()
-            actual = base64.b64encode(digest).decode()
-            if hmac.compare_digest(actual, expected):
-                return algorithm
+    strengths = {"sha256": 1, "sha384": 2, "sha512": 3}
+    tokens = [token.split("-", 1) for token in (metadata.integrity or "").split()
+              if "-" in token and token.split("-", 1)[0] in strengths]
+    if not tokens:
         raise ValueError(
-            f"integrity verification failed for {metadata.name}@{metadata.version}"
+            f"registry metadata for {metadata.name}@{metadata.version} has no supported "
+            "modern integrity hash"
         )
-
-    raise ValueError(
-        f"registry metadata for {metadata.name}@{metadata.version} has no supported "
-        "modern integrity hash"
-    )
+    strongest = max((algorithm for algorithm, _ in tokens), key=strengths.__getitem__)
+    actual = hashlib.new(strongest, data).digest()
+    for algorithm, encoded in tokens:
+        if algorithm != strongest:
+            continue
+        try:
+            expected = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            continue
+        if hmac.compare_digest(actual, expected):
+            return strongest
+    raise ValueError(f"integrity verification failed for {metadata.name}@{metadata.version}")
 
 
 def _safe_member_path(name: str) -> str | None:
@@ -209,6 +228,7 @@ def fetch_npm_content_snapshot(
     *,
     registry: str = DEFAULT_REGISTRY,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    expected_integrity: str | None = None,
 ) -> dict[str, Any]:
     metadata = fetch_npm_version_metadata(
         package, version, registry=registry, timeout=timeout
@@ -216,6 +236,11 @@ def fetch_npm_content_snapshot(
     with _open(metadata.tarball_url, timeout=timeout) as response:
         tarball = _read_limited(response, MAX_TARBALL_BYTES)
     verified_with = _verify_integrity(tarball, metadata)
+    if expected_integrity is not None:
+        try:
+            _verify_integrity(tarball, replace(metadata, integrity=expected_integrity))
+        except ValueError as exc:
+            raise ValueError(f"lockfile integrity verification failed for {package}@{version}") from exc
     files = files_from_npm_tarball(tarball)
     snapshot = scan_content_files(files)
     snapshot["package"] = {
@@ -236,12 +261,16 @@ def inspect_npm_versions(
     *,
     registry: str = DEFAULT_REGISTRY,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    baseline_integrity: str | None = None,
+    candidate_integrity: str | None = None,
 ) -> dict[str, Any]:
     baseline = fetch_npm_content_snapshot(
-        package, baseline_version, registry=registry, timeout=timeout
+        package, baseline_version, registry=registry, timeout=timeout,
+        expected_integrity=baseline_integrity,
     )
     candidate = fetch_npm_content_snapshot(
-        package, candidate_version, registry=registry, timeout=timeout
+        package, candidate_version, registry=registry, timeout=timeout,
+        expected_integrity=candidate_integrity,
     )
     diff = compare_content_snapshots(baseline, candidate)
     return {

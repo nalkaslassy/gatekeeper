@@ -98,11 +98,17 @@ def review_repository(
             and after_source_kind == "registry"
         ):
             try:
+                old_integrity = change.get("before_integrity")
+                new_integrity = change.get("after_integrity")
+                if not old_integrity or not new_integrity:
+                    raise ValueError("both trusted and candidate lockfile integrity values are required")
                 inspection = npm_inspector(
                     str(name),
                     str(before),
                     str(after),
                     registry=registry,
+                    baseline_integrity=old_integrity,
+                    candidate_integrity=new_integrity,
                 )
             except ValueError as exc:
                 raise ValueError(
