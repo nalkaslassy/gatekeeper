@@ -19,5 +19,5 @@ jobs:
         uses: nalkaslassy/gatekeeper@v0.1.2
         with:
           version: "0.1.2"
-          # Set true only when you want npm registry-backed content comparison.
+          # PR review is offline; online inspection is for trusted non-PR use.
           online-content: "false"

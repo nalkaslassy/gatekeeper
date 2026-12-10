@@ -153,18 +153,18 @@ def test_non_https_registry_url_is_rejected(monkeypatch):
         )
 
 
-def test_open_rejects_https_redirect_downgrade(monkeypatch):
+def test_open_rejects_unexpected_response_url(monkeypatch):
     class _RedirectedResponse(_Response):
         def geturl(self):
             return "http://registry.example/package.tgz"
 
-    monkeypatch.setattr(
-        npm_registry.urllib.request,
-        "urlopen",
-        lambda request, timeout: _RedirectedResponse(b"payload"),
-    )
+    class FakeOpener:
+        def open(self, request, timeout):
+            return _RedirectedResponse(b"payload")
 
-    with pytest.raises(ValueError, match="refusing redirect to non-HTTPS"):
+    monkeypatch.setattr(npm_registry.urllib.request, "build_opener", lambda *args: FakeOpener())
+
+    with pytest.raises(ValueError, match="refusing unexpected registry response URL"):
         npm_registry._open("https://registry.example/package.tgz", timeout=10)
 
 
@@ -181,3 +181,45 @@ def test_tarball_parser_rejects_duplicate_normalized_paths():
 
     with pytest.raises(ValueError, match="duplicate archive path"):
         files_from_npm_tarball(buf.getvalue())
+
+
+def test_redirect_handler_rejects_before_following():
+    with pytest.raises(ValueError, match="before following"):
+        npm_registry._NoRedirect().redirect_request(
+            None, None, 302, "Found", {}, "https://example.invalid/redirect"
+        )
+
+
+def test_cross_origin_tarball_rejected_before_fetch(monkeypatch):
+    calls = []
+    def fake_open(url, *, timeout):
+        calls.append(url)
+        return _Response(json.dumps({
+            "name": "demo", "version": "1",
+            "dist": {"tarball": "https://example.invalid/demo.tgz"},
+        }).encode())
+    monkeypatch.setattr(npm_registry, "_open", fake_open)
+    with pytest.raises(ValueError, match="does not match configured registry origin"):
+        npm_registry.fetch_npm_content_snapshot("demo", "1")
+    assert calls == ["https://registry.npmjs.org/demo/1"]
+
+
+def test_strongest_integrity_algorithm_must_match():
+    data = b"synthetic"
+    weak = "sha256-" + base64.b64encode(hashlib.sha256(data).digest()).decode()
+    strong_wrong = _integrity(b"other")
+    meta = npm_registry.NpmVersionMetadata("demo", "1", "https://registry.npmjs.org/demo", weak + " " + strong_wrong)
+    with pytest.raises(ValueError, match="integrity verification failed"):
+        npm_registry._verify_integrity(data, meta)
+
+
+def test_lockfile_binding_checks_downloaded_bytes(monkeypatch):
+    data = _tarball({"index.js": "module.exports = 1;"})
+    doc = {"name": "demo", "version": "1",
+           "dist": {"tarball": "https://registry.npmjs.org/demo/-/demo-1.tgz",
+                    "integrity": _integrity(data)}}
+    monkeypatch.setattr(npm_registry, "_open", lambda url, *, timeout:
+                        _Response(json.dumps(doc).encode() if url.endswith("/1") else data))
+    assert npm_registry.fetch_npm_content_snapshot("demo", "1", expected_integrity=_integrity(data))
+    with pytest.raises(ValueError, match="lockfile integrity verification failed"):
+        npm_registry.fetch_npm_content_snapshot("demo", "1", expected_integrity=_integrity(b"wrong"))

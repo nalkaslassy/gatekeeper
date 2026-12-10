@@ -290,6 +290,8 @@ def compare_trust_snapshots(
             "after_version": after.get("version"),
             "before_source_kind": before.get("source_kind"),
             "after_source_kind": after.get("source_kind"),
+            "before_integrity": before.get("integrity"),
+            "after_integrity": after.get("integrity"),
             "changes": fields,
         }
         changed.append(entry)

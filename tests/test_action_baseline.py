@@ -15,7 +15,8 @@ ACTION = Path(__file__).resolve().parents[1] / "action.yml"
     "base_sha,fetch_status,online,cli_status,expected",
     [
         ("a" * 40, 0, "false", 0, 0),
-        ("a" * 40, 0, "true", 1, 1),
+        ("a" * 40, 0, "true", 1, 2),
+        ("a" * 40, 0, "false", 1, 1),
         ("a" * 40, 1, "false", 0, 2),
         ("", 0, "false", 0, 2),
         ("a" * 40, 0, "invalid", 0, 2),
@@ -66,7 +67,7 @@ def test_review_step(tmp_path, base_sha, fetch_status, online, cli_status, expec
         capture_output=True, text=True, timeout=15,
     )
     assert result.returncode == expected, result.stderr
-    if not base_sha or fetch_status or online == "invalid":
+    if not base_sha or fetch_status or online in {"invalid", "true"}:
         assert not (tmp_path / "review-called").exists()
     if expected == 2:
         assert not (tmp_path / "output").exists()

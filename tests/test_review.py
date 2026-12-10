@@ -123,7 +123,7 @@ def test_online_content_reviews_changed_npm_version(tmp_path):
         "lockfileVersion": 3,
         "packages": {
             "": {"name": "x"},
-            "node_modules/demo": {"version": "1.0.0"},
+            "node_modules/demo": {"version": "1.0.0", "integrity": "sha512-old"},
         },
     }))
     write_trust_snapshot(tmp_path)
@@ -133,13 +133,16 @@ def test_online_content_reviews_changed_npm_version(tmp_path):
         "lockfileVersion": 3,
         "packages": {
             "": {"name": "x"},
-            "node_modules/demo": {"version": "1.1.0"},
+            "node_modules/demo": {"version": "1.1.0", "integrity": "sha512-new"},
         },
     }))
 
     calls = []
 
-    def fake_inspector(package, baseline_version, candidate_version, registry):
+    def fake_inspector(package, baseline_version, candidate_version, registry,
+                       baseline_integrity, candidate_integrity):
+        assert baseline_integrity == "sha512-old"
+        assert candidate_integrity == "sha512-new"
         calls.append((package, baseline_version, candidate_version, registry))
         return {
             "diff": {
@@ -182,7 +185,7 @@ def test_online_content_failure_fails_closed(tmp_path):
         "lockfileVersion": 3,
         "packages": {
             "": {"name": "x"},
-            "node_modules/demo": {"version": "1.0.0"},
+            "node_modules/demo": {"version": "1.0.0", "integrity": "sha512-old"},
         },
     }))
     write_trust_snapshot(tmp_path)
@@ -191,7 +194,7 @@ def test_online_content_failure_fails_closed(tmp_path):
         "lockfileVersion": 3,
         "packages": {
             "": {"name": "x"},
-            "node_modules/demo": {"version": "1.1.0"},
+            "node_modules/demo": {"version": "1.1.0", "integrity": "sha512-new"},
         },
     }))
 
@@ -259,3 +262,18 @@ def test_online_content_skips_nonregistry_version_transition(tmp_path):
         npm_inspector=should_not_run,
     )
     assert result["summary"]["content_checks"] == 0
+
+
+def test_online_content_missing_lockfile_digest_fails_before_network(tmp_path):
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {
+        "": {}, "node_modules/demo": {"version": "1"},
+    }}))
+    write_trust_snapshot(tmp_path)
+    lock.write_text(json.dumps({"lockfileVersion": 3, "packages": {
+        "": {}, "node_modules/demo": {"version": "2"},
+    }}))
+    def never(*args, **kwargs):
+        pytest.fail("must not inspect without trusted and candidate integrity")
+    with pytest.raises(ValueError, match="both trusted and candidate lockfile integrity"):
+        review_repository(tmp_path, online_content=True, npm_inspector=never)
