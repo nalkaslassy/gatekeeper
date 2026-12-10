@@ -124,8 +124,14 @@ packages, removal of its lockfile also causes an error; intentionally removing
 that project requires a separately reviewed baseline refresh. Removing all
 packages while retaining a valid empty npm lockfile remains supported.
 When multiple lockfiles coexist, only the npm package-lock is reviewed by the
-npm adapter. These checks do not discover nested projects or validate every
-manifest/lockfile relationship. Run separate reviews per project root.
+npm adapter. Required root production/development dependencies must have root
+lockfile records; optional and peer dependencies may be absent. When v2/v3
+root dependency specifications are present they must agree with the manifest.
+Non-link dependency records require nonblank versions, and links require
+targets. These are structural checks, not full npm resolution validation:
+they do not verify semver satisfaction, workspace graphs, every transitive
+edge, or omitted root specification metadata. Run separate reviews per
+project root.
 
 Persisted trust snapshots are validated before review. Invalid record types, duplicate
 explicit package locators, unsupported ecosystems or inconsistent summary counts

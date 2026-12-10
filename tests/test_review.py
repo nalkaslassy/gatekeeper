@@ -21,7 +21,7 @@ def test_review_passes_when_trusted_state_is_unchanged(fixture_repo):
 
 def test_review_marks_medium_dependency_edge_drift_for_review(tmp_path):
     (tmp_path / "package.json").write_text(json.dumps({
-        "dependencies": {"parent": "1.1.0", "child": "1.0.0"}
+        "dependencies": {"parent": "1.0.0"}
     }))
     old_lock = {
         "name": "demo",
@@ -51,6 +51,9 @@ def test_review_marks_medium_dependency_edge_drift_for_review(tmp_path):
             },
         },
     }
+    (tmp_path / "package.json").write_text(json.dumps({
+        "dependencies": {"parent": "1.1.0", "child": "1.0.0"}
+    }))
     (tmp_path / "package-lock.json").write_text(json.dumps(new_lock))
 
     result = review_repository(tmp_path)

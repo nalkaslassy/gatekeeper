@@ -110,3 +110,81 @@ def test_invalid_metadata_fails_offline_review(tmp_path):
     write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"node_modules/x": {"version": "1", "resolved": []}}})
     with pytest.raises(ValueError):
         review_repository(tmp_path)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_declared_required_package_must_have_root_record(tmp_path, version):
+    from gatekeeper_cli.review import review_repository
+    from gatekeeper_cli.trust import write_trust_snapshot
+
+    (tmp_path / "package.json").write_text('{"dependencies":{"demo":"1"}}')
+    lock = {"lockfileVersion": version}
+    if version == 1:
+        lock["dependencies"] = {"demo": {"version": "1"}}
+    else:
+        lock["packages"] = {"": {}, "node_modules/demo": {"version": "1"}}
+    write_lock(tmp_path, lock)
+    path = write_trust_snapshot(tmp_path)
+    baseline = path.read_bytes()
+    if version == 1:
+        lock["dependencies"] = {}
+    else:
+        lock["packages"] = {"": {}}
+    write_lock(tmp_path, lock)
+    with pytest.raises(ValueError, match="missing root lockfile records"):
+        review_repository(tmp_path)
+    with pytest.raises(ValueError, match="missing root lockfile records"):
+        write_trust_snapshot(tmp_path)
+    assert path.read_bytes() == baseline
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize("meta", [{}, {"version": ""}, {"version": "  "}])
+def test_missing_or_blank_package_version_rejected(tmp_path, version, meta):
+    lock = {"lockfileVersion": version}
+    if version == 1:
+        lock["dependencies"] = {"demo": meta}
+    else:
+        lock["packages"] = {"": {}, "node_modules/demo": meta}
+    write_lock(tmp_path, lock)
+    with pytest.raises(ValueError, match="Missing npm package version"):
+        build_trust_snapshot(tmp_path)
+
+
+def test_lock_root_spec_disagreement_rejected(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies":{"demo":"^2"}}')
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"demo": "^1"}}, "node_modules/demo": {"version": "1"},
+    }})
+    with pytest.raises(ValueError, match="root dependencies disagree"):
+        build_trust_snapshot(tmp_path)
+
+
+def test_optional_and_peer_records_can_be_absent(tmp_path):
+    (tmp_path / "package.json").write_text(json.dumps({
+        "dependencies": {"optional": "1"}, "optionalDependencies": {"optional": "1"},
+        "peerDependencies": {"peer": "1"},
+    }))
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {"": {}}})
+    assert build_trust_snapshot(tmp_path)["packages"] == []
+
+
+def test_link_requires_target(tmp_path):
+    write_lock(tmp_path, {"lockfileVersion": 3, "packages": {
+        "": {}, "node_modules/demo": {"link": True},
+    }})
+    with pytest.raises(ValueError, match="Missing npm link target"):
+        build_trust_snapshot(tmp_path)
+
+
+@pytest.mark.parametrize("url,ecosystem,expected", [
+    ("https://registry.npmjs.org:0/demo.tgz", "npm", "url"),
+    ("https://registry.npmjs.org:443/demo.tgz", "npm", "registry"),
+    ("https://pypi.org.example.invalid/demo", "pypi", "url"),
+    ("https://example.invalid/files.pythonhosted.org/demo", "pypi", "url"),
+    ("http://pypi.org/demo", "pypi", "url"),
+    ("https://files.pythonhosted.org/demo", "pypi", "registry"),
+    ("https://pypi.org:0/demo", "pypi", "url"),
+])
+def test_exact_registry_origin(url, ecosystem, expected):
+    assert _source_kind(url, ecosystem) == expected
