@@ -116,7 +116,7 @@ Do not regenerate a baseline from an unreviewed candidate change.
 The documented deterministic corpus contains 25 benign transitions, five
 controlled mutations and ten reconstructed historical incidents. Nine of ten
 historical reconstructions were surfaced (five BLOCK, four REVIEW); one miss is
-retained. A separate full-lockfile evaluation includes 15 release transitions across 13 public repositories (five fixed regressions and ten prospective observations). The observations exposed integrity-algorithm and bundled-dependency context issues; see the [results and evidence](benchmarks/README.md). These curated samples are not universal detection or false-positive rates. Performance profiling measured approximately 0.69 seconds for a 10,000-package synthetic offline review on one CI runner; this is not a latency guarantee.
+retained. A separate external evaluation covers 15 pinned release pairs across 13 public repositories: four fixed PASS regressions, ten prospective trust comparisons, and one independently confirmed manifest/lockfile specification mismatch rejected before baseline creation. The original five-case comparison evidence remains documented. The observations exposed integrity-algorithm and bundled-dependency context issues; see the [results and evidence](benchmarks/README.md). These curated samples are not universal detection or false-positive rates. Performance profiling measured approximately 0.69 seconds for a 10,000-package synthetic offline review on one CI runner; this is not a latency guarantee.
 
 ```bash
 pip install -e ".[analyzers,dev]"
