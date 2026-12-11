@@ -1,0 +1,6 @@
+{
+  "name": "gatekeeper-acceptance",
+  "dependencies": {
+    "gatekeeper-acceptance-fixture": "^1.0.0"
+  }
+}

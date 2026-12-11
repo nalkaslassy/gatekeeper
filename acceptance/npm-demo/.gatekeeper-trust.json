@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-11T00:00:00+00:00",
+  "summary": {
+    "package_count": 1,
+    "direct_count": 1,
+    "transitive_count": 0
+  },
+  "packages": [
+    {
+      "ecosystem": "npm",
+      "name": "gatekeeper-acceptance-fixture",
+      "locator": "node_modules/gatekeeper-acceptance-fixture",
+      "version": "1.0.0",
+      "direct": true,
+      "source": "https://registry.npmjs.org/gatekeeper-acceptance-fixture/-/gatekeeper-acceptance-fixture-1.0.0.tgz",
+      "source_kind": "registry",
+      "integrity": "sha512-synthetic-1.0.0",
+      "install_script": false,
+      "dependency_count": 0,
+      "required_dependencies": [],
+      "external_edge_origins": {},
+      "dev_only": false,
+      "in_bundle": false
+    }
+  ]
+}

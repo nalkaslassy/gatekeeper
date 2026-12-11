@@ -1,0 +1,82 @@
+name: Published v0.1.2 customer acceptance
+
+on:
+  pull_request:
+    branches: [acceptance/v0.1.2]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Published Gatekeeper PR gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate committed trusted fixture using public PyPI CLI
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          mkdir -p "$RUNNER_TEMP/trusted-fixture"
+          for f in package.json package-lock.json .gatekeeper-trust.json; do
+            git show "$BASE_SHA:acceptance/npm-demo/$f" > "$RUNNER_TEMP/trusted-fixture/$f"
+          done
+          python -m venv "$RUNNER_TEMP/acceptance-public"
+          "$RUNNER_TEMP/acceptance-public/bin/python" -m pip install --no-cache-dir --index-url https://pypi.org/simple gatekeeper-trust-drift==0.1.2
+          "$RUNNER_TEMP/acceptance-public/bin/gatekeeper" version
+          "$RUNNER_TEMP/acceptance-public/bin/gatekeeper" trust snapshot "$RUNNER_TEMP/trusted-fixture" --output "$RUNNER_TEMP/reproduced.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          expected = json.loads((root / "trusted-fixture/.gatekeeper-trust.json").read_text())
+          actual = json.loads((root / "reproduced.json").read_text())
+          expected.pop("generated_at")
+          actual.pop("generated_at")
+          assert expected == actual, "Committed fixture must equal the published CLI snapshot"
+          print("ACCEPTANCE_BASELINE: matches published CLI")
+          PY
+      - name: Run exact published Action
+        id: gatekeeper
+        uses: nalkaslassy/gatekeeper@v0.1.2
+        with:
+          path: acceptance/npm-demo
+      - name: Assert decision and evidence (even when Action blocks)
+        if: always()
+        shell: bash
+        env:
+          CASE: ${{ github.head_ref }}
+          DECISION: ${{ steps.gatekeeper.outputs.decision }}
+          OUTCOME: ${{ steps.gatekeeper.outcome }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          case = os.environ["CASE"].rsplit("/", 1)[-1]
+          expected = "pass" if case == "ordinary" else "block"
+          assert case in {"ordinary", "lifecycle", "candidate-baseline"}
+          assert os.environ["DECISION"] == expected, os.environ
+          assert os.environ["OUTCOME"] == ("success" if expected == "pass" else "failure")
+          report = json.loads(Path("gatekeeper-review.json").read_text())
+          assert report["decision"] == expected
+          assert report["summary"]["content_checks"] == 0
+          if expected == "block":
+              assert any(e["rule"] == "install-script-added" for e in report["events"])
+          if case == "candidate-baseline":
+              candidate = json.loads(Path("acceptance/npm-demo/.gatekeeper-trust.json").read_text())
+              assert candidate["packages"][0]["install_script"] is True
+              assert report["decision"] == "block"
+          print("ACCEPTANCE_RESULT " + json.dumps({"case": case, "decision": expected, "action_outcome": os.environ["OUTCOME"], "content_checks": 0}))
+          PY
+      - name: Retain actual review report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: acceptance-review
+          path: gatekeeper-review.json
+          if-no-files-found: error
