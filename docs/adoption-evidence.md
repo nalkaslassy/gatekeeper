@@ -12,6 +12,8 @@ possible.
 | 2026-11-07 | Launch hardening: duplicate-package correctness, distribution rename, root Action, packaging smoke test | Git history / launch-hardening pull request |
 | 2026-12-03 | Initial public release | [v0.1.0](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.0) |
 | 2026-12-04 | Action hardening maintenance release | [v0.1.1](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.1) |
+| 2026-12-10 | Stabilized v0.1.2 published; public CLI and tagged Action verified | [release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.2), [release run](https://github.com/nalkaslassy/gatekeeper/actions/runs/48660327142) |
+| 2026-12-11 | Three maintainer-controlled published-Action PR acceptance cases | [acceptance evidence](release-acceptance-v0.1.2.md); not independent adoption |
 
 ## Adoption evidence
 
