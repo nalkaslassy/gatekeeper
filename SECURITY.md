@@ -5,8 +5,8 @@
 Please do **not** open a public GitHub issue for an unpatched vulnerability in
 Gatekeeper.
 
-Use GitHub's private vulnerability reporting feature for this repository when
-available. If private reporting is unavailable, contact the repository owner
+Use [GitHub's private vulnerability reporting feature](https://github.com/nalkaslassy/gatekeeper/security/advisories)
+for this repository when available (look for **Report a vulnerability**). If private reporting is unavailable, contact the repository owner
 privately through the contact method listed on the GitHub profile.
 
 Include enough detail to reproduce and assess the issue:

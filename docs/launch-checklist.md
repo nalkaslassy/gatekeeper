@@ -37,7 +37,7 @@ Before tagging `v0.1.0`:
   `software-supply-chain`, `supply-chain-security`, `dependency-security`,
   `trust-drift`, `devsecops`, `npm`, `security`, `sarif`, `sbom`,
   `cyclonedx`, `github-actions`.
-- [ ] Enable GitHub Discussions.
+- [ ] Optional: enable GitHub Discussions if Issues are insufficient.
 - [ ] Enable GitHub private vulnerability reporting if available.
 
 ## Release
@@ -79,13 +79,15 @@ next release. It is not a claim of enterprise readiness.
 - [x] Offline coverage and registry-origin hardening validated on the PR branch (#48).
 - [x] Online inspection constraints, lockfile integrity verification and Windows/macOS
   isolated wheel demonstrations validated on the PR branch (#49).
-- [ ] Verify all changes together on the exact final release commit.
-- [ ] Verify the demo against the final published package in a clean environment.
+- [x] Verify all changes together on the exact final release commit ([CI](https://github.com/nalkaslassy/gatekeeper/actions/runs/48653339015)).
+- [x] Verify the demo against the final published package in a clean environment ([release run](https://github.com/nalkaslassy/gatekeeper/actions/runs/48660327142)).
 - [x] Consolidate the intended launch release notes and synchronize the package,
   Action and examples. Final release commit verification remains separate.
-- [ ] Publish the intended release and verify public PyPI installation, Action
-  behavior and PASS/BLOCK smoke tests. Confirm that README instructions work
-  against the published version.
+- [x] Publish v0.1.2 and verify public PyPI installation, Action behavior and
+  PASS/BLOCK smoke tests ([release run](https://github.com/nalkaslassy/gatekeeper/actions/runs/48660327142)).
+- [x] Verify the published Action in actual maintainer-controlled PRs, including
+  baseline replacement resistance ([acceptance evidence](release-acceptance-v0.1.2.md)).
+  Branch-protection settings and independent customer adoption were not verified.
 - [ ] Verify repository description, topics and private reporting route;
   optional Discussions should not block outreach if Issues support feedback.
 - [ ] Prepare a concise, factual post with the working demo, limitations,

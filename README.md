@@ -12,15 +12,42 @@ dependency relationships. It complements vulnerability scanners by asking what
 became less trustworthy, not just what has a known advisory.
 
 Reviews are offline by default. Optional npm package-content inspection verifies
-registry integrity and compares static capabilities without executing package code.
+registry and lockfile integrity and compares static capabilities without executing
+package code. The main trust-review workflow is npm-first (package-lock v1–v3,
+with limited v1 lifecycle metadata). Python coverage is limited to pinned
+dependency metadata. **Early release:** PASS is not proof that dependencies are safe.
 
-## Try the offline demo
+```mermaid
+flowchart LR
+    A[Reviewed base commit] --> B[Trusted snapshot]
+    C[Proposed dependency update] --> D[Current lockfile snapshot]
+    B --> E[Offline trust comparison]
+    D --> E
+    E --> F[PASS / REVIEW / BLOCK]
+```
 
-In a checkout of this repository, with Python 3.10+:
+## Try the published offline demo
+
+With Python 3.10+ and Git, run from a scratch directory, preferably in a fresh
+virtual environment with Python on your PATH:
 
 ```bash
-python -m pip install .
-python examples/offline_demo.py
+git clone --depth 1 --branch v0.1.2 https://github.com/nalkaslassy/gatekeeper.git gatekeeper-demo
+python -m pip install "gatekeeper-trust-drift==0.1.2"
+gatekeeper version
+python gatekeeper-demo/examples/offline_demo.py
+```
+
+Run the last command from the parent directory of the checkout so the demo
+uses the installed package instead of the source tree. Expected output,
+verified in the published release workflow:
+
+```text
+gatekeeper 0.1.2
+PASS: ordinary version upgrade (exit 0)
+BLOCK: new lifecycle script (exit 1)
+Rule: install-script-added (high)
+No target package was downloaded, installed or executed.
 ```
 
 The demo creates temporary synthetic npm lockfiles, snapshots a trusted state,
@@ -28,11 +55,13 @@ and checks an ordinary update (PASS) and an added install script (BLOCK).
 It runs the actual CLI, checks exit codes and cleans up its temporary files.
 No target npm package is downloaded, installed or executed. The synthetic
 integrity values are not evidence about any real registry artifact.
-The initial Python package installation may require network access. For the released package instead of a source install, use the pinned PyPI command in Quickstart and run the demo from the matching release checkout.
+The initial Git clone and Python package installation require network access;
+the review itself does not.
 
 ## Quickstart
 
-Requires Python 3.10 or later. These instructions target v0.1.2 once published; see [releases](https://github.com/nalkaslassy/gatekeeper/releases) for availability. From your repository:
+Requires Python 3.10 or later. From your repository, using the published
+[v0.1.2 release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.2):
 
 ```bash
 python -m pip install "gatekeeper-trust-drift==0.1.2"
@@ -77,8 +106,14 @@ The Action reads the snapshot from the exact pull request event base commit,
 not the candidate snapshot. Missing or inaccessible trusted baselines fail
 closed. Results appear in the job summary and a JSON report.
 
-Use a protected workflow and reviewed immutable Action SHAs where your security
-policy requires them. See the [complete workflow example](action/example-workflow.yml).
+To enforce BLOCK, configure the review job as a required status check on your
+protected base branch. Protect the workflow and require review of baseline
+changes; a passing job alone does not enforce merge protection. Use reviewed
+immutable Action SHAs where your security policy requires them. After accepting
+a dependency update, refresh the snapshot only from the reviewed trusted state
+through your normal protected review process. See the
+[complete workflow example](action/example-workflow.yml) and the
+[published Action acceptance evidence](docs/release-acceptance-v0.1.2.md).
 
 ## Capabilities and limits
 
@@ -110,6 +145,17 @@ Review the dependency state at a trusted commit and regenerate its snapshot
 with v0.1.2 before enabling the upgraded gate. Legacy snapshots remain readable,
 but missing edge-origin metadata limits matched-package edge comparisons.
 Do not regenerate a baseline from an unreviewed candidate change.
+
+## How it fits alongside other security tools
+
+Gatekeeper is a local, baseline-aware metadata comparison gate, not a replacement
+for advisory scanning or broader package-behavior analysis. For example,
+[OSV-Scanner](https://google.github.io/osv-scanner/usage/scan-source) scans
+dependencies for known vulnerabilities, [GitHub dependency review](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)
+evaluates dependency changes and vulnerability/license policy, and
+[Socket](https://docs.socket.dev/docs/socket-for-github) analyzes package risks
+on pull requests. Their capabilities overlap with Gatekeeper. We have not
+performed a controlled head-to-head evaluation and make no superiority claim.
 
 ## Evaluation
 
