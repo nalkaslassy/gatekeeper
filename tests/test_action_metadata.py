@@ -38,6 +38,7 @@ def test_executable_workflows_pin_external_actions_to_commit_shas():
         Path(".github/workflows/release.yml"),
         Path(".github/workflows/real-world-eval.yml"),
         Path(".github/workflows/public-release-smoke.yml"),
+        Path(".github/workflows/dependency-audit.yml"),
     ]
     uses_pattern = re.compile(r"^\s*uses:\s*([^@\s]+)@([^\s#]+)", re.MULTILINE)
     sha_pattern = re.compile(r"^[0-9a-f]{40}$")
@@ -59,7 +60,7 @@ def test_action_summary_disambiguates_duplicate_package_instances():
     assert 'event.get("locator")' in combined
 
 
-def test_dependabot_tracks_actions_and_python_dev_dependencies():
+def test_dependabot_tracks_actions_and_python_dependencies():
     config = yaml.safe_load(Path(".github/dependabot.yml").read_text())
     updates = config["updates"]
     ecosystems = {entry["package-ecosystem"] for entry in updates}
@@ -69,7 +70,7 @@ def test_dependabot_tracks_actions_and_python_dev_dependencies():
         entry for entry in updates if entry["package-ecosystem"] == "pip"
     )
     allowed = {item["dependency-name"] for item in pip_entry["allow"]}
-    assert allowed == {"pytest", "build", "ruff", "bandit"}
+    assert allowed == {"pytest", "build", "ruff", "bandit", "typer", "rich", "pyyaml", "tomli"}
 
 
 def test_sha_pins_keep_version_comments():
@@ -79,6 +80,7 @@ def test_sha_pins_keep_version_comments():
         Path(".github/workflows/release.yml"),
         Path(".github/workflows/real-world-eval.yml"),
         Path(".github/workflows/public-release-smoke.yml"),
+        Path(".github/workflows/dependency-audit.yml"),
     ]
     for path in files:
         for line in path.read_text().splitlines():
@@ -157,6 +159,8 @@ def test_release_configuration_matches_package_version():
     version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     action = yaml.safe_load(Path("action.yml").read_text())
     assert action["inputs"]["version"]["default"] == version
+    audit = yaml.safe_load(Path(".github/workflows/dependency-audit.yml").read_text())
+    assert audit["jobs"]["audit"]["env"]["RELEASE_VERSION"] == version
     assert f"gatekeeper@v{version}" in Path("action/example-workflow.yml").read_text()
     assert f"=={version}" in Path("README.md").read_text()
     assert f"## [{version}]" in Path("CHANGELOG.md").read_text()
@@ -181,3 +185,25 @@ def test_release_demo_uses_installed_package_outside_source_tree():
     assert '(cd "$RUNNER_TEMP" && /tmp/gatekeeper-sdist/bin/python "$GITHUB_WORKSPACE/examples/offline_demo.py")' in ci
     assert 'cd "$RUNNER_TEMP"' in smoke
     assert '"$RUNNER_TEMP/gatekeeper-public/bin/python" "$GITHUB_WORKSPACE/examples/offline_demo.py"' in smoke
+
+
+def test_dependency_audit_resolves_published_package_without_installing_it():
+    workflow = Path(".github/workflows/dependency-audit.yml").read_text()
+    assert "--dry-run --ignore-installed --only-binary=:all:" in workflow
+    assert "--strict --no-deps --disable-pip" in workflow
+    assert "-s osv" in workflow and "-s pypi" in workflow
+    assert "schedule:" in workflow
+    assert "contents: read" in workflow
+    assert "--ignore-vuln" not in workflow
+    assert "audit/resolution.json" in workflow
+    assert "audit/resolved.txt" in workflow
+    assert "audit/osv.json" in workflow and "audit/pypi.json" in workflow
+    config = yaml.safe_load(workflow)
+    job = config["jobs"]["audit"]
+    assert job["strategy"]["matrix"]["profile"] == ["runtime", "analyzers", "full"]
+    assert job["strategy"]["matrix"]["python"] == ["3.10", "3.12", "3.15"]
+    assert 'target="$target[analyzers]"' in workflow
+    assert "scripts/validate_dependency_audit.py audit" in workflow
+    assert "persist-credentials: false" in workflow
+    assert "security/resolved-dependency-audit" not in workflow
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]

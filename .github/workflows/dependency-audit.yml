@@ -1,0 +1,104 @@
+name: Resolved dependency audit
+
+# Separate networked audit; do not conflate advisory findings with core CI.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 11 * * *"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/dependency-audit.yml"
+      - "scripts/validate_dependency_audit.py"
+      - "pyproject.toml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/dependency-audit.yml"
+      - "scripts/validate_dependency_audit.py"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    # Run networked PR checks only for maintainer-controlled branches.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.15"]
+        profile: [runtime, analyzers, full]
+    env:
+      RELEASE_VERSION: "0.1.2"
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Resolve published release without installing or building target packages
+        id: resolve
+        run: |
+          mkdir -p audit
+          target="gatekeeper-trust-drift"
+          case "$PROFILE" in
+            runtime) ;;
+            analyzers) target="$target[analyzers]" ;;
+            full) target="$target[analyzers,dev]" ;;
+            *) echo "Unknown audit profile" >&2; exit 2 ;;
+          esac
+          python -m pip --isolated install --dry-run --ignore-installed --only-binary=:all: --index-url https://pypi.org/simple --report audit/resolution.json "$target==$RELEASE_VERSION"
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          records = json.loads(Path("audit/resolution.json").read_text())["install"]
+          pins = set()
+          for record in records:
+              metadata = record["metadata"]
+              name, version = metadata["name"], metadata["version"]
+              if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+                  raise ValueError("Invalid distribution name")
+              if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+!_-]*", version):
+                  raise ValueError("Invalid distribution version")
+              pins.add(f"{name}=={version}")
+          if not pins:
+              raise ValueError("Empty dependency resolution")
+          Path("audit/resolved.txt").write_text("\n".join(sorted(pins)) + "\n")
+          PY
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install separately maintained audit tool
+        id: tool
+        run: |
+          python -m venv "$RUNNER_TEMP/gatekeeper-auditor"
+          "$RUNNER_TEMP/gatekeeper-auditor/bin/python" -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple pip-audit==2.10.1
+      - name: Query OSV
+        run: '"$RUNNER_TEMP/gatekeeper-auditor/bin/python" -m pip_audit --strict --no-deps --disable-pip -r audit/resolved.txt -s osv -f json -o audit/osv.json'
+      - name: Query PyPI advisory database
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.tool.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/gatekeeper-auditor/bin/python" -m pip_audit --strict --no-deps --disable-pip -r audit/resolved.txt -s pypi -f json -o audit/pypi.json'
+      - name: Verify both reports cover every resolved distribution
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.tool.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/gatekeeper-auditor/bin/python" scripts/validate_dependency_audit.py audit "$RELEASE_VERSION"
+      - name: Preserve dated dependency and audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit-${{ matrix.python }}-${{ matrix.profile }}
+          path: |
+            audit/resolution.json
+            audit/resolved.txt
+            audit/osv.json
+            audit/pypi.json
+          if-no-files-found: error
+          retention-days: 30
