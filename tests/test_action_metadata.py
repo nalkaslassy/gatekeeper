@@ -159,6 +159,8 @@ def test_release_configuration_matches_package_version():
     version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     action = yaml.safe_load(Path("action.yml").read_text())
     assert action["inputs"]["version"]["default"] == version
+    audit = yaml.safe_load(Path(".github/workflows/dependency-audit.yml").read_text())
+    assert audit["jobs"]["audit"]["env"]["RELEASE_VERSION"] == version
     assert f"gatekeeper@v{version}" in Path("action/example-workflow.yml").read_text()
     assert f"=={version}" in Path("README.md").read_text()
     assert f"## [{version}]" in Path("CHANGELOG.md").read_text()
@@ -193,5 +195,15 @@ def test_dependency_audit_resolves_published_package_without_installing_it():
     assert "schedule:" in workflow
     assert "contents: read" in workflow
     assert "--ignore-vuln" not in workflow
+    assert "audit/resolution.json" in workflow
     assert "audit/resolved.txt" in workflow
     assert "audit/osv.json" in workflow and "audit/pypi.json" in workflow
+    config = yaml.safe_load(workflow)
+    job = config["jobs"]["audit"]
+    assert job["strategy"]["matrix"]["profile"] == ["runtime", "analyzers", "full"]
+    assert job["strategy"]["matrix"]["python"] == ["3.10", "3.12", "3.15"]
+    assert 'target="$target[analyzers]"' in workflow
+    assert "scripts/validate_dependency_audit.py audit" in workflow
+    assert "persist-credentials: false" in workflow
+    assert "security/resolved-dependency-audit" not in workflow
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
