@@ -61,7 +61,8 @@ jobs:
           python-version: "3.12"
       - name: Install separately maintained audit tool
         id: tool
-        run: python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple pip-audit==2.10.1
+        run: |
+          python -m pip --isolated install --only-binary=:all: --index-url https://pypi.org/simple pip-audit==2.10.1
       - name: Query OSV
         run: python -m pip_audit --strict --no-deps --disable-pip -r audit/resolved.txt -s osv -f json -o audit/osv.json
       - name: Query PyPI advisory database
