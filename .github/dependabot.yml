@@ -18,6 +18,10 @@ updates:
       timezone: "America/New_York"
     open-pull-requests-limit: 4
     allow:
+      - dependency-name: "typer"
+      - dependency-name: "rich"
+      - dependency-name: "pyyaml"
+      - dependency-name: "tomli"
       - dependency-name: "pytest"
       - dependency-name: "build"
       - dependency-name: "ruff"
