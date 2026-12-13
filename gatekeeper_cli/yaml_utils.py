@@ -192,12 +192,22 @@ def load_yaml_file(path: Path):
     scalars round-trip; unsupported types fail closed.
     """
     worker = Path(__file__).resolve()
+    # Reuse the already imported PyYAML installation, including --user installs.
+    yaml_parent = Path(yaml.__file__).resolve().parent.parent
+    bootstrap = (
+        "import runpy, sys; "
+        "sys.path.insert(0, sys.argv.pop(1)); "
+        "runpy.run_path(sys.argv.pop(1), run_name='__main__')"
+    )
     try:
         with tempfile.TemporaryDirectory(prefix="gatekeeper-yaml-") as directory:
             # Neither imports nor output files are rooted in the scanned repo.
             with tempfile.TemporaryFile(dir=directory) as output:
                 proc = subprocess.run(
-                    [sys.executable, "-I", str(worker), str(path.absolute())],
+                    [
+                        sys.executable, "-I", "-c", bootstrap,
+                        str(yaml_parent), str(worker), str(path.absolute()),
+                    ],
                     cwd=directory,
                     stdin=subprocess.DEVNULL,
                     stdout=output,
