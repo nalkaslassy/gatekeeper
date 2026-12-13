@@ -1,5 +1,10 @@
 """Resource-limited loading of repository YAML files using SafeLoader."""
+import json
 from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
 import time
 
 import yaml
@@ -13,6 +18,8 @@ MAX_YAML_NODES = 500_000
 MAX_YAML_ALIASES = 1_000
 MAX_YAML_MERGE_ENTRIES = 500_000
 YAML_PARSE_SECONDS = 30
+YAML_WORKER_SECONDS = 35
+MAX_YAML_RESULT_BYTES = 64 * 1024 * 1024
 
 
 class BoundedSafeLoader(yaml.SafeLoader):
@@ -97,8 +104,10 @@ def _bounded_int(loader, node):
 BoundedSafeLoader.add_constructor("tag:yaml.org,2002:int", _bounded_int)
 
 
-def load_yaml_file(path: Path):
-    """Read bounded input; parse using safe constructors and resource budgets."""
+def _load_yaml_file_local(path: Path):
+    """Parse in the worker with cooperative resource budgets."""
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise yaml.YAMLError("YAML input must be a regular file")
     with path.open("rb") as stream:
         data = stream.read(MAX_YAML_BYTES + 1)
     if len(data) > MAX_YAML_BYTES:
@@ -113,3 +122,109 @@ def load_yaml_file(path: Path):
             loader.dispose()
     except (RecursionError, ValueError, OverflowError) as exc:
         raise yaml.YAMLError("YAML construction failed") from exc
+
+
+def _validate_transport(value):
+    """Bound expanded aliases and reject types that cannot round-trip in JSON."""
+    active = set()
+    count = 0
+
+    def walk(item, depth):
+        nonlocal count
+        count += 1
+        if count > MAX_YAML_NODES or depth > MAX_YAML_DEPTH:
+            raise yaml.YAMLError("YAML result exceeds transport budget")
+        if isinstance(item, (list, dict)):
+            identity = id(item)
+            if identity in active:
+                raise yaml.YAMLError("Recursive YAML aliases are unsupported")
+            active.add(identity)
+            try:
+                if isinstance(item, dict):
+                    for key, child in item.items():
+                        if not isinstance(key, str):
+                            raise yaml.YAMLError("YAML mapping keys must be strings")
+                        walk(key, depth + 1)
+                        walk(child, depth + 1)
+                else:
+                    for child in item:
+                        walk(child, depth + 1)
+            finally:
+                active.remove(identity)
+        elif item is not None and not isinstance(item, (str, bool, int, float)):
+            raise yaml.YAMLError("Unsupported YAML scalar or collection type")
+
+    walk(value, 0)
+
+
+def _write_response(response):
+    """Do not allow the worker to write an unbounded result to disk."""
+    encoder = json.JSONEncoder(ensure_ascii=True, allow_nan=False)
+    size = 0
+    for chunk in encoder.iterencode(response):
+        data = chunk.encode("ascii")
+        size += len(data)
+        if size > MAX_YAML_RESULT_BYTES:
+            raise yaml.YAMLError("YAML result exceeds size limit")
+        sys.stdout.buffer.write(data)
+
+
+def _worker_main():
+    try:
+        value = _load_yaml_file_local(Path(sys.argv[1]))
+        _validate_transport(value)
+    except (yaml.YAMLError, OSError, ValueError) as exc:
+        # Do not include source snippets, file contents or credentials.
+        _write_response({"ok": False, "error": type(exc).__name__})
+        return 0
+    try:
+        _write_response({"ok": True, "data": value})
+    except (yaml.YAMLError, ValueError, OverflowError, RecursionError):
+        return 2
+    return 0
+
+
+def load_yaml_file(path: Path):
+    """Load a repository YAML file in a killable, isolated Python worker.
+
+    The worker keeps the existing parser budgets and transfers only bounded
+    JSON data, never pickle. Ordinary string-keyed mappings, lists and JSON
+    scalars round-trip; unsupported types fail closed.
+    """
+    worker = Path(__file__).resolve()
+    try:
+        with tempfile.TemporaryDirectory(prefix="gatekeeper-yaml-") as directory:
+            # Neither imports nor output files are rooted in the scanned repo.
+            with tempfile.TemporaryFile(dir=directory) as output:
+                proc = subprocess.run(
+                    [sys.executable, "-I", str(worker), str(path.absolute())],
+                    cwd=directory,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.DEVNULL,
+                    timeout=YAML_WORKER_SECONDS,
+                    check=False,
+                )
+                if proc.returncode != 0:
+                    raise yaml.YAMLError("YAML worker failed or exceeded result budget")
+                output.seek(0)
+                raw = output.read(MAX_YAML_RESULT_BYTES + 1)
+                if len(raw) > MAX_YAML_RESULT_BYTES:
+                    raise yaml.YAMLError("YAML worker result exceeds size limit")
+    except subprocess.TimeoutExpired as exc:
+        raise yaml.YAMLError("YAML worker exceeded hard timeout") from exc
+    except OSError as exc:
+        raise yaml.YAMLError("YAML worker could not run") from exc
+    try:
+        response = json.loads(raw)
+        if not isinstance(response, dict) or response.get("ok") is not True:
+            raise yaml.YAMLError("Invalid YAML or unsupported input in worker")
+        if "data" not in response:
+            raise yaml.YAMLError("YAML worker returned no data")
+        return response["data"]
+    except (ValueError, RecursionError) as exc:
+        raise yaml.YAMLError("Invalid YAML worker response") from exc
+
+
+if __name__ == "__main__":
+    sys.exit(_worker_main())
