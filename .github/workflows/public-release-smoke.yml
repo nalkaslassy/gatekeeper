@@ -34,6 +34,27 @@ jobs:
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/gatekeeper-public/bin/python" "$GITHUB_WORKSPACE/examples/offline_demo.py"
 
+      - name: Verify isolated YAML parsing from the published distribution
+        run: |
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gatekeeper-public/bin/python" - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import yaml
+          from gatekeeper_cli.yaml_utils import load_yaml_file, MAX_INTEGER_CHARS
+          with TemporaryDirectory() as directory:
+              path = Path(directory) / "policy.yaml"
+              path.write_text("version: 1\n")
+              assert load_yaml_file(path) == {"version": 1}
+              path.write_text("version: " + "1" * (MAX_INTEGER_CHARS + 1) + "\n")
+              try:
+                  load_yaml_file(path)
+              except yaml.YAMLError:
+                  print("Published YAML worker rejected over-limit integer")
+              else:
+                  raise AssertionError("Expected YAML error")
+          PY
+
       - name: Prepare a trusted smoke-test repository
         run: |
           cp -R tests/fixtures/clean smoke-target

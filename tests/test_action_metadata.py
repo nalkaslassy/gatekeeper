@@ -39,6 +39,7 @@ def test_executable_workflows_pin_external_actions_to_commit_shas():
         Path(".github/workflows/real-world-eval.yml"),
         Path(".github/workflows/public-release-smoke.yml"),
         Path(".github/workflows/dependency-audit.yml"),
+        Path(".github/workflows/launch-acceptance.yml"),
     ]
     uses_pattern = re.compile(r"^\s*uses:\s*([^@\s]+)@([^\s#]+)", re.MULTILINE)
     sha_pattern = re.compile(r"^[0-9a-f]{40}$")
@@ -81,6 +82,7 @@ def test_sha_pins_keep_version_comments():
         Path(".github/workflows/real-world-eval.yml"),
         Path(".github/workflows/public-release-smoke.yml"),
         Path(".github/workflows/dependency-audit.yml"),
+        Path(".github/workflows/launch-acceptance.yml"),
     ]
     for path in files:
         for line in path.read_text().splitlines():

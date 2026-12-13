@@ -32,18 +32,18 @@ With Python 3.10+ and Git, run from a scratch directory, preferably in a fresh
 virtual environment with Python on your PATH:
 
 ```bash
-git clone --depth 1 --branch v0.1.2 https://github.com/nalkaslassy/gatekeeper.git gatekeeper-demo
-python -m pip install "gatekeeper-trust-drift==0.1.2"
+git clone --depth 1 --branch v0.1.3 https://github.com/nalkaslassy/gatekeeper.git gatekeeper-demo
+python -m pip install "gatekeeper-trust-drift==0.1.3"
 gatekeeper version
 python gatekeeper-demo/examples/offline_demo.py
 ```
 
 Run the last command from the parent directory of the checkout so the demo
 uses the installed package instead of the source tree. Expected output,
-verified in the published release workflow:
+checked by the public-release smoke workflow:
 
 ```text
-gatekeeper 0.1.2
+gatekeeper 0.1.3
 PASS: ordinary version upgrade (exit 0)
 BLOCK: new lifecycle script (exit 1)
 Rule: install-script-added (high)
@@ -61,10 +61,10 @@ the review itself does not.
 ## Quickstart
 
 Requires Python 3.10 or later. From your repository, using the published
-[v0.1.2 release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.2):
+[v0.1.3 release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.3):
 
 ```bash
-python -m pip install "gatekeeper-trust-drift==0.1.2"
+python -m pip install "gatekeeper-trust-drift==0.1.3"
 gatekeeper trust snapshot .
 git add .gatekeeper-trust.json
 ```
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: nalkaslassy/gatekeeper@v0.1.2
+      - uses: nalkaslassy/gatekeeper@v0.1.3
 ```
 
 The Action reads the snapshot from the exact pull request event base commit,
@@ -113,7 +113,7 @@ immutable Action SHAs where your security policy requires them. After accepting
 a dependency update, refresh the snapshot only from the reviewed trusted state
 through your normal protected review process. See the
 [complete workflow example](action/example-workflow.yml) and the
-[published Action acceptance evidence](docs/release-acceptance-v0.1.2.md).
+[v0.1.2 published Action acceptance evidence](docs/release-acceptance-v0.1.2.md).
 
 ## Capabilities and limits
 
@@ -126,7 +126,7 @@ through your normal protected review process. See the
 - Supporting controls include lockfile and dependency-confusion checks,
   baseline-aware static analysis, optional OSV lookup and CycloneDX SBOMs.
 
-Gatekeeper does not execute dependency code or replace vulnerability scanners.
+Gatekeeper does not execute dependency code or replace vulnerability scanners. v0.1.3 adds [process-isolated YAML parsing](docs/yaml-worker.md) with a hard worker timeout; this is defense in depth, not an upstream PyYAML fix or a memory sandbox.
 Trust-drift coverage is strongest for npm lockfiles; see the
 [coverage matrix and known limitations](docs/reference.md#supply-chain-coverage).
 Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the
@@ -142,7 +142,7 @@ the selected directory; nested projects require separate reviews.
 ### Upgrading from v0.1.1
 
 Review the dependency state at a trusted commit and regenerate its snapshot
-with v0.1.2 before enabling the upgraded gate. Legacy snapshots remain readable,
+with v0.1.3 before enabling the upgraded gate. Legacy snapshots remain readable,
 but missing edge-origin metadata limits matched-package edge comparisons.
 Do not regenerate a baseline from an unreviewed candidate change.
 
