@@ -1,0 +1,84 @@
+name: Published launch acceptance
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/launch-acceptance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out published demo at release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 7563e041f0c3f246f3e80934cd31854699c63a5e
+          path: gatekeeper-demo
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install published distribution and follow README demo
+        run: |
+          python -m venv "$RUNNER_TEMP/launch-venv"
+          "$RUNNER_TEMP/launch-venv/bin/python" -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple "gatekeeper-trust-drift==0.1.2"
+          "$RUNNER_TEMP/launch-venv/bin/gatekeeper" version | grep -Fx "gatekeeper 0.1.2"
+          "$RUNNER_TEMP/launch-venv/bin/python" gatekeeper-demo/examples/offline_demo.py
+
+      - name: Check out reviewed public npm release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: axios/axios
+          ref: 84a9f3b9a4f3244b8c8e818f557d64c7b964fb25
+          path: target-old
+          persist-credentials: false
+
+      - name: Check out proposed public npm release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: axios/axios
+          ref: aa54a5e1e0e50cd1a2561b854ae5490ff589d065
+          path: target-new
+          persist-credentials: false
+
+      - name: Exercise published CLI quickstart on separate repository
+        run: |
+          CLI="$RUNNER_TEMP/launch-venv/bin/gatekeeper"
+          cd target-old
+          test -f package-lock.json
+          "$CLI" trust snapshot .
+          git add .gatekeeper-trust.json
+          cp .gatekeeper-trust.json ../target-new/
+          cd ../target-new
+          test -f package-lock.json
+          "$CLI" review . --format json > "$RUNNER_TEMP/launch-report.json"
+          "$RUNNER_TEMP/launch-venv/bin/python" - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "launch-report.json").read_text())
+          baseline = json.loads(Path(".gatekeeper-trust.json").read_text())
+          assert any(p["ecosystem"] == "npm" for p in baseline["packages"])
+          assert report["decision"] == "pass", report["decision"]
+          assert report["trust_diff"]["summary"]["package_count_after"] > 0
+          assert any(report["summary"][key] for key in ("packages_changed", "packages_added", "packages_removed"))
+          assert report["summary"]["content_checks"] == 0
+          print("Published CLI acceptance passed on pinned axios release pair.")
+          PY
+
+      - name: Preserve acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-launch-acceptance-v0.1.2
+          path: ${{ runner.temp }}/launch-report.json
+          if-no-files-found: warn
