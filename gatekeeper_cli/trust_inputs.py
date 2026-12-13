@@ -5,6 +5,7 @@ Limits are intentionally conservative. They are not a process memory sandbox.
 from __future__ import annotations
 
 import json
+import math
 import stat
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,13 @@ def _bounded_integer(value):
     return int(value)
 
 
+def _finite_float(value):
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError("JSON float exceeds finite range")
+    return result
+
+
 def _reject_constant(value):
     raise ValueError("Nonstandard JSON numeric constant")
 
@@ -81,6 +89,7 @@ def read_json(path: Path, limit: int) -> Any:
             raw.decode("utf-8"),
             object_pairs_hook=_unique_object,
             parse_int=_bounded_integer,
+            parse_float=_finite_float,
             parse_constant=_reject_constant,
         )
         _validate_structure(result)
