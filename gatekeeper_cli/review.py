@@ -49,7 +49,7 @@ def review_repository(
     npm_inspector: Callable[..., dict[str, Any]] = inspect_npm_versions,
 ) -> dict[str, Any]:
     repo = repo.resolve()
-    trust_path = baseline_path.resolve() if baseline_path else repo / TRUST_FILENAME
+    trust_path = baseline_path.absolute() if baseline_path else repo / TRUST_FILENAME
     if not trust_path.exists():
         if baseline_path:
             raise ValueError(f"trusted baseline not found: {trust_path}")
