@@ -1,0 +1,7 @@
+# Isolated YAML parsing
+
+Repository policies and pnpm YAML inputs are parsed in a separate Python process with a 35-second subprocess deadline, in addition to the existing 30-second cooperative parser budget. Timeout and worker failure are errors, not empty findings. The child is killed and reaped on a subprocess timeout. Python interpreter startup itself cannot be interrupted on every platform.
+
+The worker is invoked in isolated Python mode from a temporary directory, using the installed Gatekeeper code and the already imported PyYAML installation. It does not execute repository scripts. Input remains capped at 32 MiB, the serialized result at 64 MiB, and expanded graph depth and node counts are bounded. The transfer uses JSON rather than executable serialization. Ordinary string-keyed mappings, lists, booleans, numbers, strings and null round-trip. Recursive aliases, non-string mapping keys, non-finite numbers and non-JSON scalar types (such as unquoted YAML timestamps) are rejected; quote such values if strings are intended. Existing ordinary aliases and merges are supported within the resource budgets.
+
+This is process isolation for time control, not a sandbox or a guaranteed OS memory limit. Subprocess startup and result decoding add overhead. Validate realistic large pnpm lockfiles and cross-platform installed-package behavior before releasing. The upstream advisory is still tracked separately; this change does not claim to fix PyYAML itself.
