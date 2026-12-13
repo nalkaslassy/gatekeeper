@@ -153,4 +153,12 @@ jobs:
               cli = bin_dir / ("gatekeeper.exe" if os.name == "nt" else "gatekeeper")
               subprocess.run([str(python), "-m", "pip", "install", str(wheel)], check=True, cwd=root)
               subprocess.run([str(cli), "version"], check=True, cwd=root)
+              yaml_check = (
+                  "from pathlib import Path; "
+                  "from gatekeeper_cli.yaml_utils import load_yaml_file; "
+                  "p = Path('sample.yaml'); "
+                  "p.write_text('name: example'); "
+                  "assert load_yaml_file(p) == {'name': 'example'}"
+              )
+              subprocess.run([str(python), "-c", yaml_check], check=True, cwd=root)
               subprocess.run([str(python), str(workspace / "examples/offline_demo.py")], check=True, cwd=root)
