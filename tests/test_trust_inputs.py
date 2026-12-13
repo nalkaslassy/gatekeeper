@@ -1,6 +1,5 @@
 """Regression coverage for the offline trust-review input boundary."""
 import json
-import math
 
 import pytest
 
@@ -13,6 +12,7 @@ from gatekeeper_cli.trust import build_trust_snapshot, load_trust_snapshot, writ
     '{"a": 1, "a": 2}',
     '{"a": NaN}',
     '{"a": Infinity}',
+    '{"a": 1e999}',
 ])
 def test_reject_ambiguous_json(tmp_path, raw):
     path = tmp_path / "test.json"
@@ -87,3 +87,14 @@ def test_large_ordinary_npm_graph_still_supported(tmp_path):
     (tmp_path / "package-lock.json").write_text(json.dumps({"lockfileVersion": 3, "packages": packages}))
     write_trust_snapshot(tmp_path)
     assert review_repository(tmp_path)["decision"] == "pass"
+
+
+def test_explicit_symlinked_baseline_rejected(tmp_path):
+    original = write_trust_snapshot(tmp_path)
+    link = tmp_path / "baseline.json"
+    try:
+        link.symlink_to(original)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    with pytest.raises(ValueError, match="non-symlink"):
+        review_repository(tmp_path, baseline_path=link)
