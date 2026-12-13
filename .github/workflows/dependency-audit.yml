@@ -33,7 +33,7 @@ jobs:
         python: ["3.10", "3.12", "3.15"]
         profile: [runtime, analyzers, full]
     env:
-      RELEASE_VERSION: "0.1.2"
+      RELEASE_VERSION: "0.1.3"
       PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

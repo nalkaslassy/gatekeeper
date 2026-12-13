@@ -6,7 +6,18 @@ The project follows semantic versioning for published releases.
 
 ## [Unreleased]
 
-## [0.1.2] - pending publication
+## [0.1.3] - pending publication
+
+### Security
+- Parse repository YAML in an isolated Python worker with a process-level deadline, bounded JSON response and fail-closed errors. Retain cooperative parsing limits. This mitigates parser resource exhaustion; it is not an upstream PyYAML fix or a hard memory sandbox.
+- Reject unsupported transport types and recursive aliases; see docs/yaml-worker.md for compatibility boundaries.
+
+### Validation and maintenance
+- Add integer boundary, error propagation, timeout and 3,000-package synthetic pnpm regression tests; verify installed-wheel YAML processing on Windows and macOS.
+- Add published v0.1.2 clean-install and external Axios acceptance evidence; keep independent adoption claims separate.
+- Audit resolved runtime and optional dependency profiles against OSV and PyPI, and track public advisories missing from package-index queries.
+
+## [0.1.2] - 2026-12-10
 
 ### Added
 - Record npm v2/v3 development-only and bundled flags as contextual evidence; clarify matched same-version source changes involving relocation and previously bundled packages. Preserve severity and gate decisions.

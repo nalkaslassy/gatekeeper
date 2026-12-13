@@ -16,8 +16,8 @@ jobs:
       # Commit .gatekeeper-trust.json first:
       #   gatekeeper trust snapshot .
       - name: Review dependency trust drift
-        uses: nalkaslassy/gatekeeper@v0.1.2
+        uses: nalkaslassy/gatekeeper@v0.1.3
         with:
-          version: "0.1.2"
+          version: "0.1.3"
           # PR review is offline; online inspection is for trusted non-PR use.
           online-content: "false"
