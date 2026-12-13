@@ -42,7 +42,8 @@ def test_review_step(tmp_path, base_sha, fetch_status, online, cli_status, expec
     cli.write_text(
         '#!/bin/bash\n'
         'touch "$RUNNER_TEMP/review-called"\n'
-        'echo \'{"decision":"pass","summary":{"packages_changed":0,'
+        'if [[ "$CLI_STATUS" == 1 ]]; then decision=block; else decision=pass; fi\n'
+        'echo \'{"decision":"\'"$decision"\'","summary":{"packages_changed":0,'
         '"packages_added":0,"packages_removed":0,"risk_events":0,'
         '"content_checks":0},"events":[]}\'\n'
         'exit "$CLI_STATUS"\n'
@@ -62,6 +63,8 @@ def test_review_step(tmp_path, base_sha, fetch_status, online, cli_status, expec
         "GITHUB_OUTPUT": str(tmp_path / "output"),
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
     }
+    (tmp_path / "json.py").write_text("raise AssertionError('candidate module imported')\n")
+    (tmp_path / "gatekeeper-review.json").write_text("candidate file")
     result = subprocess.run(
         ["bash", "-e", "-c", script], cwd=tmp_path, env=env,
         capture_output=True, text=True, timeout=15,
@@ -72,7 +75,11 @@ def test_review_step(tmp_path, base_sha, fetch_status, online, cli_status, expec
     if expected == 2:
         assert not (tmp_path / "output").exists()
     else:
-        assert "decision=pass" in (tmp_path / "output").read_text()
+        output = (tmp_path / "output").read_text()
+        assert f"decision={'block' if cli_status == 1 else 'pass'}" in output
+        report = Path(next(line.split("=", 1)[1] for line in output.splitlines() if line.startswith("report_file=")))
+        assert report.is_file() and report.parent != tmp_path
+    assert (tmp_path / "gatekeeper-review.json").read_text() == "candidate file"
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git required")

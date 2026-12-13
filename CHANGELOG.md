@@ -13,6 +13,8 @@ The project follows semantic versioning for published releases.
 - Reject unsupported transport types and recursive aliases; see docs/yaml-worker.md for compatibility boundaries.
 
 ### Validation and maintenance
+- Separate scheduled published dependency audits from release candidates; audit the exact new release after publication and require successful main CI for the tagged commit.
+- Isolate Action Python helpers and reports from candidate repository files and verify decision/exit consistency.
 - Add integer boundary, error propagation, timeout and 3,000-package synthetic pnpm regression tests; verify installed-wheel YAML processing on Windows and macOS.
 - Add published v0.1.2 clean-install and external Axios acceptance evidence; keep independent adoption claims separate.
 - Audit resolved runtime and optional dependency profiles against OSV and PyPI, and track public advisories missing from package-index queries.

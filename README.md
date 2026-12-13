@@ -28,6 +28,10 @@ flowchart LR
 
 ## Try the published offline demo
 
+If browsing `main` during a release transition, use the instructions at the
+[latest published release](https://github.com/nalkaslassy/gatekeeper/releases/latest)
+until the new tag and distribution are available.
+
 With Python 3.10+ and Git, run from a scratch directory, preferably in a fresh
 virtual environment with Python on your PATH:
 
@@ -104,7 +108,9 @@ jobs:
 
 The Action reads the snapshot from the exact pull request event base commit,
 not the candidate snapshot. Missing or inaccessible trusted baselines fail
-closed. Results appear in the job summary and a JSON report.
+closed. Results appear in the job summary and a JSON report; the Action's
+`report-file` output gives its runner-temporary path. Use a trusted runner
+and workflow; the example uses Linux.
 
 To enforce BLOCK, configure the review job as a required status check on your
 protected base branch. Protect the workflow and require review of baseline

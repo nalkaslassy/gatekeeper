@@ -3,6 +3,17 @@ name: Resolved dependency audit
 # Separate networked audit; do not conflate advisory findings with core CI.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Published stable tag to audit; blank selects latest GitHub release"
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Exact published tag from the release workflow"
+        type: string
+        required: true
   schedule:
     - cron: "23 11 * * *"
   push:
@@ -22,7 +33,33 @@ permissions:
   contents: read
 
 jobs:
+  select-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - name: Select published release (never infer from candidate metadata)
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="$REQUESTED_TAG"
+          if [[ -z "$TAG" ]]; then
+            TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          fi
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a stable published vMAJOR.MINOR.PATCH tag" >&2
+            exit 2
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq 'select(.draft == false and .prerelease == false) | .tag_name' | grep -Fx "$TAG"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Auditing published release $TAG (not the source candidate)." >> "$GITHUB_STEP_SUMMARY"
+
   audit:
+    needs: select-release
     # Run networked PR checks only for maintainer-controlled branches.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
@@ -33,7 +70,7 @@ jobs:
         python: ["3.10", "3.12", "3.15"]
         profile: [runtime, analyzers, full]
     env:
-      RELEASE_VERSION: "0.1.3"
+      RELEASE_VERSION: ${{ needs.select-release.outputs.version }}
       PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dependency-audit-${{ matrix.python }}-${{ matrix.profile }}
+          name: dependency-audit-${{ env.RELEASE_VERSION }}-${{ matrix.python }}-${{ matrix.profile }}
           path: |
             audit/resolution.json
             audit/resolved.txt

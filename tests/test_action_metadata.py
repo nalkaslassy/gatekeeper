@@ -161,8 +161,6 @@ def test_release_configuration_matches_package_version():
     version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     action = yaml.safe_load(Path("action.yml").read_text())
     assert action["inputs"]["version"]["default"] == version
-    audit = yaml.safe_load(Path(".github/workflows/dependency-audit.yml").read_text())
-    assert audit["jobs"]["audit"]["env"]["RELEASE_VERSION"] == version
     assert f"gatekeeper@v{version}" in Path("action/example-workflow.yml").read_text()
     assert f"=={version}" in Path("README.md").read_text()
     assert f"## [{version}]" in Path("CHANGELOG.md").read_text()
@@ -209,3 +207,30 @@ def test_dependency_audit_resolves_published_package_without_installing_it():
     assert "persist-credentials: false" in workflow
     assert "security/resolved-dependency-audit" not in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+
+
+def test_release_audit_lifecycle_is_separate_from_candidate_version():
+    workflow = Path(".github/workflows/dependency-audit.yml").read_text()
+    audit = yaml.safe_load(workflow)
+    triggers = audit.get("on", audit.get(True))
+    assert triggers["workflow_call"]["inputs"]["release_tag"]["required"] is True
+    assert audit["jobs"]["audit"]["needs"] == "select-release"
+    assert audit["jobs"]["audit"]["env"]["RELEASE_VERSION"] == "${{ needs.select-release.outputs.version }}"
+    assert "/releases/latest" in workflow
+    assert "/releases/tags/$TAG" in workflow
+    assert 'TAG="$REQUESTED_TAG"' in workflow
+    assert "not the source candidate" in workflow
+    assert "pyproject.toml" not in audit["jobs"]["select-release"]["steps"][0]["run"]
+    release = yaml.safe_load(Path(".github/workflows/release.yml").read_text())
+    post = release["jobs"]["published-dependency-audit"]
+    assert post["needs"] == "public-smoke"
+    assert post["with"]["release_tag"] == "${{ github.ref_name }}"
+    assert post["uses"] == "./.github/workflows/dependency-audit.yml"
+
+
+def test_release_requires_exact_successful_main_ci():
+    release = Path(".github/workflows/release.yml").read_text()
+    assert "git rev-parse HEAD" in release
+    assert "head_sha=$COMMIT&branch=main&event=push&status=success" in release
+    assert '.head_sha == $commit' in release
+    assert '.conclusion == "success"' in release

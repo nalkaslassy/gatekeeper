@@ -36,13 +36,16 @@ The audit tool and its dependencies are themselves a separate trust surface.
 
 ## Release maintenance
 
-Update RELEASE_VERSION in the dependency audit workflow when preparing the
-next release; deterministic metadata tests require it to match pyproject.toml
-and the Action default. A new version not yet published will fail resolution,
-not fall back to an older version. Before relying on results, verify that the
-selected release is published and all matrix jobs produced complete evidence.
-Keep this networked workflow separate from deterministic core CI.
-
+Scheduled and PR-triggered audits select the latest stable GitHub release,
+not the version in the working tree. Manual runs may request a specific stable
+published tag. Selection verifies the release exists and is neither draft nor
+prerelease. The release workflow separately invokes the audit after publication
+and public smoke checks, explicitly requesting its own tag. A requested version
+that cannot be resolved on PyPI fails; it never silently falls back.
+Artifacts identify the resolved version and each matrix profile.
+The PR audit describes the currently published release, not the candidate
+distribution; candidate wheel/sdist checks remain in core CI. Review all
+post-publication audit profiles before recommending a new release.
 
 ## Separately tracked advisory — 2026-12-12
 
