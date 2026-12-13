@@ -171,3 +171,57 @@ def test_worker_result_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(yaml_utils, "MAX_YAML_RESULT_BYTES", 8)
     with pytest.raises(yaml.YAMLError, match="size limit"):
         yaml_utils.load_yaml_file(path)
+
+
+def test_worker_enforces_integer_boundary(tmp_path):
+    path = tmp_path / "input.yaml"
+    limit = yaml_utils.MAX_INTEGER_CHARS
+    path.write_text("number: " + "1" * limit + "\n")
+    assert yaml_utils.load_yaml_file(path)["number"] == int("1" * limit)
+    path.write_text("number: " + "1" * (limit + 1) + "\n")
+    with pytest.raises(yaml.YAMLError):
+        yaml_utils.load_yaml_file(path)
+
+
+def test_integer_limit_propagates_through_yaml_consumers(tmp_path):
+    number = "1" * (yaml_utils.MAX_INTEGER_CHARS + 1)
+    policy_path = tmp_path / "gatekeeper.yaml"
+    policy_path.write_text("version: " + number + "\n")
+    with pytest.raises(ValueError, match="Invalid YAML"):
+        load_policy(tmp_path)
+    policy_path.unlink()
+    (tmp_path / "pnpm-lock.yaml").write_text(
+        "lockfileVersion: '9.0'\npackages:\n  example@1.0.0:\n    size: "
+        + number + "\n"
+    )
+    assert not run_lockfile(tmp_path, Policy()).ok
+
+
+def test_worker_large_pnpm_lockfile_preserves_findings(tmp_path):
+    # Synthetic v9-shaped package and snapshot records; no network or install.
+    count = 3000
+    flagged = {17, 1530, 2999}
+    lines = ["lockfileVersion: '9.0'", "packages:"]
+    for i in range(count):
+        lines.extend([
+            f"  package-{i}@1.0.0:",
+            "    resolution: {integrity: sha512-example}",
+        ])
+        if i in flagged:
+            lines.append("    requiresBuild: true")
+    lines.append("snapshots:")
+    for i in range(count):
+        lines.append(f"  package-{i}@1.0.0: {{}}")
+    path = tmp_path / "pnpm-lock.yaml"
+    path.write_text("\n".join(lines) + "\n")
+    parsed = yaml_utils.load_yaml_file(path)
+    assert len(parsed["packages"]) == count
+    assert len(parsed["snapshots"]) == count
+    result = run_lockfile(tmp_path, Policy())
+    assert result.ok, result.error
+    actual = {
+        f.detail["package"]
+        for f in result.findings
+        if f.rule_id == "gk:npm-install-script"
+    }
+    assert actual == {f"package-{i}" for i in flagged}
