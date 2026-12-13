@@ -42,3 +42,29 @@ and the Action default. A new version not yet published will fail resolution,
 not fall back to an older version. Before relying on results, verify that the
 selected release is published and all matrix jobs produced complete evidence.
 Keep this networked workflow separate from deterministic core CI.
+
+
+## Separately tracked advisory — 2026-12-12
+
+CVE-2026-142207 affects upstream PyYAML through 6.0.4 (medium severity,
+CVSS 4.0 6.9). The OSV record currently maps the affected project to a Git
+repository, not a PyPI ecosystem package. The successful package-query audit
+run 48978012747 resolved PyYAML 6.0.4 on Python 3.12 yet reported zero findings
+from both services. Package-query success therefore must not be interpreted as
+absence of this known advisory.
+
+Gatekeeper 0.1.2 uses application-level bounded YAML loading. This is a
+mitigation, not an upstream dependency fix. No fixed PyPI version was
+verified on the review date. The audit separately records the resolved
+PyYAML version and emits a warning and tracked-advisories.json, even when the
+package-query reports contain no findings. This warning is not a failed
+query and is not an automatic risk acceptance. Versions above 6.0.4 require
+manual fix verification before this record can be closed.
+
+Evidence:
+- https://osv.dev/vulnerability/CVE-2026-142207
+- https://pypi.org/project/PyYAML/
+- https://github.com/nalkaslassy/gatekeeper/actions/runs/48978012747
+
+Review upstream changes before upgrading or closing this advisory. Do not
+report an application-level exploit or full remediation without evidence.

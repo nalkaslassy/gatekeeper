@@ -90,6 +90,50 @@ jobs:
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.tool.outcome == 'success' }}
         run: |
           "$RUNNER_TEMP/gatekeeper-auditor/bin/python" scripts/validate_dependency_audit.py audit "$RELEASE_VERSION"
+      - name: Check separately tracked public advisories
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' && steps.tool.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/gatekeeper-auditor/bin/python" - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from packaging.utils import canonicalize_name
+          from packaging.version import Version
+
+          pins = dict(
+              (canonicalize_name(name), version)
+              for name, version in (
+                  line.split("==", 1)
+                  for line in Path("audit/resolved.txt").read_text().splitlines()
+                  if line.strip()
+              )
+          )
+          version = pins.get("pyyaml")
+          if version is None:
+              raise ValueError("Expected PyYAML in published Gatekeeper resolution")
+          affected = Version(version) <= Version("6.0.4")
+          record = {
+              "id": "CVE-2026-142207",
+              "package": "pyyaml",
+              "resolved_version": version,
+              "affected_range": "<=6.0.4",
+              "status": "affected-upstream" if affected else "requires-fix-verification",
+              "source": "https://osv.dev/vulnerability/CVE-2026-142207",
+              "note": "Application-level mitigations are not an upstream fix."
+          }
+          Path("audit/tracked-advisories.json").write_text(json.dumps([record], indent=2) + "\n")
+          summary = (
+              "### Separately tracked advisory\\n\\n"
+              f"CVE-2026-142207: PyYAML {version}; {record['status']}. "
+              "See docs/dependency-audit.md. Package-query results are separate.\\n"
+          ).replace("\\n", "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write(summary)
+          if affected:
+              print("::warning::Known upstream PyYAML advisory remains applicable; see tracked-advisories.json")
+          else:
+              print("::warning::Review upstream fix before closing tracked PyYAML advisory")
+          PY
       - name: Preserve dated dependency and audit evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -100,5 +144,6 @@ jobs:
             audit/resolved.txt
             audit/osv.json
             audit/pypi.json
+            audit/tracked-advisories.json
           if-no-files-found: error
           retention-days: 30
