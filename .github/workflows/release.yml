@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +40,15 @@ jobs:
             echo "Tag version $TAG_VERSION does not match pyproject version $PACKAGE_VERSION" >&2
             exit 1
           fi
+
+      - name: Require successful main CI on the exact tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          COMMIT="$(git rev-parse HEAD)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&branch=main&event=push&status=success&per_page=100" \
+            | jq -e --arg commit "$COMMIT" '.workflow_runs | any(.head_sha == $commit and .head_branch == "main" and .event == "push" and .conclusion == "success")'
 
       - name: Build sdist and wheel
         run: python -m build
@@ -89,3 +101,9 @@ jobs:
   public-smoke:
     needs: github-release
     uses: ./.github/workflows/public-release-smoke.yml # same tagged commit
+
+  published-dependency-audit:
+    needs: public-smoke
+    uses: ./.github/workflows/dependency-audit.yml # audit the newly published release
+    with:
+      release_tag: ${{ github.ref_name }}
