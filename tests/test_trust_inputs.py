@@ -1,5 +1,6 @@
 """Regression coverage for the offline trust-review input boundary."""
 import json
+import math
 
 import pytest
 
