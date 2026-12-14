@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ..trust_inputs import MAX_LOCKFILE_BYTES, MAX_MANIFEST_BYTES, input_present, read_bounded
+
 try:
     import tomllib
 except ImportError:  # Python 3.10
@@ -38,43 +40,60 @@ def requirement_line_name(line: str) -> str:
     return m.group(1) if m else line.strip()
 
 
-def _load_toml(path: Path) -> dict:
-    if not path.exists():
+def _load_toml(path: Path, *, strict: bool = False) -> dict:
+    if not input_present(path):
         return {}
     try:
+        if strict:
+            limit = MAX_MANIFEST_BYTES if path.name == "pyproject.toml" else MAX_LOCKFILE_BYTES
+            return tomllib.loads(read_bounded(path, limit).decode("utf-8"))
         with path.open("rb") as f:
             return tomllib.load(f)
-    except (tomllib.TOMLDecodeError, OSError):
+    except (ValueError, OSError, RecursionError) as exc:
+        if strict:
+            raise ValueError(f"Invalid Python dependency metadata: {path.name}: {exc}") from exc
         return {}
 
 
-def parse_pyproject_dependencies(repo: Path) -> list[str]:
+def parse_pyproject_dependencies(repo: Path, *, strict: bool = False) -> list[str]:
     """Return raw PEP 508 dependency strings from [project.dependencies]."""
-    data = _load_toml(repo / "pyproject.toml")
-    deps = (data.get("project") or {}).get("dependencies")
+    data = _load_toml(repo / "pyproject.toml", strict=strict)
+    project = data.get("project", {})
+    if strict and not isinstance(project, dict):
+        raise ValueError("Invalid Python dependency metadata: project must be a table")
+    deps = (project or {}).get("dependencies")
+    if strict and deps is not None and (not isinstance(deps, list) or any(not isinstance(d, str) or not d.strip() for d in deps)):
+        raise ValueError("Invalid Python dependency metadata: project.dependencies must contain strings")
     return list(deps) if isinstance(deps, list) else []
 
 
-def _parse_lock_packages(path: Path) -> dict[str, str]:
+def _parse_lock_packages(path: Path, *, strict: bool = False) -> dict[str, str]:
     """poetry.lock and uv.lock share the same top-level shape for this
     purpose: a TOML array of tables under `package`, each with `name` and
     `version`. Returns normalized-name -> resolved version."""
-    data = _load_toml(path)
+    data = _load_toml(path, strict=strict)
     out: dict[str, str] = {}
-    for pkg in data.get("package") or []:
+    packages = data.get("package", [])
+    if strict and not isinstance(packages, list):
+        raise ValueError(f"Invalid Python dependency metadata: {path.name}: package must be an array")
+    for pkg in packages or []:
         if not isinstance(pkg, dict):
+            if strict:
+                raise ValueError(f"Invalid Python dependency metadata: {path.name}: package must be a table")
             continue
         name, version = pkg.get("name"), pkg.get("version")
+        if strict and (not isinstance(name, str) or not name.strip() or not isinstance(version, str) or not version.strip()):
+            raise ValueError(f"Invalid Python dependency metadata: {path.name}: missing name or version")
         if name and version:
             out[normalize_pypi_name(name)] = version
     return out
 
 
-def resolved_versions(repo: Path) -> dict[str, str]:
+def resolved_versions(repo: Path, *, strict: bool = False) -> dict[str, str]:
     """Merge poetry.lock and uv.lock resolved versions (normalized name ->
     version). If both exist, uv.lock wins on conflict — it's the more
     recently-introduced tool and the one more likely to be the actively
     used one when both files are present."""
-    merged = _parse_lock_packages(repo / "poetry.lock")
-    merged.update(_parse_lock_packages(repo / "uv.lock"))
+    merged = _parse_lock_packages(repo / "poetry.lock", strict=strict)
+    merged.update(_parse_lock_packages(repo / "uv.lock", strict=strict))
     return merged

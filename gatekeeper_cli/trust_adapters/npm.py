@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-import json
+from ..trust_inputs import MAX_LOCKFILE_BYTES, MAX_MANIFEST_BYTES, input_present, read_json
 
 from .common import _http_origin, _source_kind
 
@@ -49,12 +49,12 @@ _SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDep
 
 def _npm_manifest(repo: Path) -> dict[str, dict[str, str]] | None:
     path = repo / "package.json"
-    if not path.exists():
+    if not input_present(path):
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path, MAX_MANIFEST_BYTES)
     except (ValueError, OSError, RecursionError) as exc:
-        raise ValueError("Invalid npm package.json") from exc
+        raise ValueError(f"Invalid npm package.json: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("Invalid npm package.json: expected an object")
     return {key: _dependency_specs(data.get(key), key) for key in _SECTIONS}
@@ -75,16 +75,16 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
     manifest = _npm_manifest(repo)
     direct = {name for section in (manifest or {}).values() for name in section}
     lock = repo / "package-lock.json"
-    if not lock.exists():
-        if any((repo / name).exists() for name in ("pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb")):
+    if not input_present(lock):
+        if any(input_present(repo / name) for name in ("pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb")):
             raise ValueError("Unsupported JavaScript lockfile for trust review; package-lock.json is required")
         if direct:
             raise ValueError("Missing package-lock.json for declared JavaScript dependencies")
         return []
     try:
-        data = json.loads(lock.read_text(encoding="utf-8"))
+        data = read_json(lock, MAX_LOCKFILE_BYTES)
     except (ValueError, OSError, RecursionError) as exc:
-        raise ValueError("Invalid npm package-lock.json") from exc
+        raise ValueError(f"Invalid npm package-lock.json: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("Invalid npm package-lock.json: expected an object")
     if type(data.get("lockfileVersion")) is not int or data["lockfileVersion"] not in (1, 2, 3):

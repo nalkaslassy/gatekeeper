@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .trust_inputs import MAX_SNAPSHOT_BYTES, input_present, read_json
 from .trust_adapters import ADAPTERS
 from .trust_adapters.common import _http_origin
 
@@ -23,7 +24,7 @@ TRUST_FILENAME = ".gatekeeper-trust.json"
 TRUST_SCHEMA_VERSION = 1
 
 def build_trust_snapshot(repo: Path, *, baseline: dict[str, Any] | None = None) -> dict[str, Any]:
-    if baseline is not None and not (repo / "package-lock.json").exists():
+    if baseline is not None and not input_present(repo / "package-lock.json"):
         if any(isinstance(p, dict) and p.get("ecosystem") == "npm" for p in baseline.get("packages", [])):
             raise ValueError("Previously reviewed npm lockfile is missing; review the removal before refreshing the baseline")
     packages = [package for adapter in ADAPTERS for package in adapter(repo)]
@@ -48,15 +49,20 @@ def build_trust_snapshot(repo: Path, *, baseline: dict[str, Any] | None = None) 
 def write_trust_snapshot(repo: Path, snapshot: dict[str, Any] | None = None) -> Path:
     path = repo / TRUST_FILENAME
     doc = snapshot or build_trust_snapshot(repo)
-    path.write_text(json.dumps(doc, indent=2) + "\n")
+    rendered = json.dumps(doc, indent=2) + "\n"
+    if len(rendered.encode("utf-8")) > MAX_SNAPSHOT_BYTES:
+        raise ValueError("Generated trust snapshot exceeds size limit")
+    if path.is_symlink():
+        raise ValueError("Refusing to replace a symlinked trust snapshot")
+    path.write_text(rendered, encoding="utf-8")
     return path
 
 
 def load_trust_snapshot(path: Path) -> dict[str, Any]:
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = read_json(path, MAX_SNAPSHOT_BYTES)
     except (ValueError, OSError, RecursionError) as exc:
-        raise ValueError(f"Invalid trust snapshot {path}: could not read JSON") from exc
+        raise ValueError(f"Invalid trust snapshot {path}: could not read JSON: {exc}") from exc
     if (not isinstance(doc, dict) or type(doc.get("schema_version")) is not int
             or doc["schema_version"] != TRUST_SCHEMA_VERSION):
         raise ValueError(

@@ -13,6 +13,7 @@ from ..analyzers.python_manifests import (
     resolved_versions,
 )
 from .common import _source_kind
+from ..trust_inputs import MAX_MANIFEST_BYTES, input_present, read_bounded
 
 _REQ_PIN_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)")
 _REQ_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -23,11 +24,11 @@ def _python_direct_and_sources(repo: Path) -> tuple[set[str], dict[str, str]]:
     sources: dict[str, str] = {}
 
     req = repo / "requirements.txt"
-    if req.exists():
+    if input_present(req):
         try:
-            lines = req.read_text().splitlines()
-        except OSError:
-            lines = []
+            lines = read_bounded(req, MAX_MANIFEST_BYTES).decode('utf-8').splitlines()
+        except (OSError, ValueError) as exc:
+            raise ValueError(f'Invalid Python requirements.txt: {exc}') from exc
         for raw in lines:
             line = raw.split("#", 1)[0].strip()
             if not line or line.startswith(("-", "--")):
@@ -40,7 +41,7 @@ def _python_direct_and_sources(repo: Path) -> tuple[set[str], dict[str, str]]:
             if " @ " in line:
                 sources[name] = line.split(" @ ", 1)[1].strip()
 
-    for spec in parse_pyproject_dependencies(repo):
+    for spec in parse_pyproject_dependencies(repo, strict=True):
         name = normalize_pypi_name(pep508_name(spec))
         direct.add(name)
         if " @ " in spec:
@@ -51,7 +52,7 @@ def _python_direct_and_sources(repo: Path) -> tuple[set[str], dict[str, str]]:
 
 def snapshot(repo: Path) -> list[dict[str, Any]]:
     direct, sources = _python_direct_and_sources(repo)
-    versions = dict(resolved_versions(repo))
+    versions = dict(resolved_versions(repo, strict=True))
 
     req = repo / "requirements.txt"
     if req.exists():

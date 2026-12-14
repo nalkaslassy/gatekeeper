@@ -101,6 +101,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: nalkaslassy/gatekeeper@v0.1.3

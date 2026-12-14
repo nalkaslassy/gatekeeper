@@ -148,6 +148,20 @@ such as locators and edge origins. Summary counts are derived from package recor
 for graph-expansion decisions. Validation checks structure, not authenticity;
 continue to use a reviewed baseline from a trusted commit.
 
+### Offline trust input limits (v0.1.3)
+
+The trust-review path bounds npm manifests and requirements files (8 MiB),
+npm and Python lockfiles (64 MiB), and saved trust snapshots (128 MiB).
+JSON inputs reject duplicate object keys, nonstandard numeric constants,
+overlong integer tokens, excessive depth and node count. Reviewed metadata
+files must be regular files rather than symlinks. Malformed present Python
+TOML metadata fails the trust review instead of silently becoming empty.
+These are input limits, not a hard operating-system memory or CPU sandbox;
+limits are evaluated partly after parsing. Use a bounded, ephemeral CI runner.
+Python dependency interpretation remains partial (including name-based
+version mapping, not complete environment-specific resolution).
+This applies to the trust snapshot/review path, not every supporting analyzer.
+
 ## Supply-chain coverage
 
 What's covered today, and what still requires a human or a heavier tool:
