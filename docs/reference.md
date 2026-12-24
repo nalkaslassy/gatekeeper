@@ -27,6 +27,31 @@ Exit codes: `0` passed · `1` blocking findings · `2` execution/config error.
 A crashed or missing *required* analyzer is a failure — Gatekeeper fails
 closed, never open.
 
+## Local content inspection
+
+Use `content snapshot` on a reviewed, extracted package directory and save its
+output **outside** the directory being inspected. Then use `content diff` on
+another extracted version with that trusted snapshot as the baseline.
+
+Local scans skip `.git` and `__pycache__` entries and allow at most 32 MiB per
+file, 100 MiB of total file data, 20,000 files, and 40,000 directory entries.
+Unreadable entries, symlinks, reparse points, special files, and limit violations
+produce exit 2 rather than a partial scan. The selected root itself may resolve
+to a directory elsewhere; inspect only a stable directory that you control.
+These limits are not a memory sandbox or protection against concurrent
+filesystem changes.
+
+Content snapshots use strict, bounded JSON (128 MiB maximum); inconsistent
+file records, pattern hits, counts, or schema versions are rejected. Output
+replaces a regular file atomically and refuses symlinked output. Validation
+checks structure, not authenticity: keep trusted snapshots under your control.
+
+In addition to newly seen capabilities, a known static pattern appearing in a
+new file is a medium-severity review signal (it can be a legitimate refactor).
+Local `content diff` continues to block high/critical events only; the online
+trust review can surface medium findings as REVIEW. Static patterns do not
+prove malicious behavior or detect every change in behavior.
+
 ## Policy (`gatekeeper.yaml`)
 
 ```yaml
