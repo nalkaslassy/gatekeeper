@@ -105,7 +105,6 @@ def test_explicit_snapshot_output_is_valid(tmp_path):
 
 
 def test_snapshot_write_failure_preserves_baseline_and_cleans_temp(tmp_path, monkeypatch):
-    from gatekeeper_cli import trust
     path = write_trust_snapshot(tmp_path)
     before = path.read_bytes()
     lock(tmp_path)
@@ -114,7 +113,8 @@ def test_snapshot_write_failure_preserves_baseline_and_cleans_temp(tmp_path, mon
         assert source.parent == destination.parent
         raise OSError("simulated write failure")
 
-    monkeypatch.setattr(trust.os, "replace", failed_replace)
+    from gatekeeper_cli import trust_inputs
+    monkeypatch.setattr(trust_inputs.os, "replace", failed_replace)
     with pytest.raises(OSError, match="simulated write failure"):
         write_trust_snapshot(tmp_path)
     assert path.read_bytes() == before

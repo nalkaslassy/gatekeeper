@@ -11,15 +11,11 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
-import os
-import stat
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .trust_inputs import MAX_SNAPSHOT_BYTES, input_present, read_json
+from .trust_inputs import MAX_SNAPSHOT_BYTES, input_present, read_json, write_bounded_json
 from .trust_adapters import ADAPTERS
 from .trust_adapters.common import _http_origin
 
@@ -58,33 +54,7 @@ def write_trust_snapshot(
     """Use the same bounded, non-symlink, atomic writer for every output path."""
     path = output if output is not None else repo / TRUST_FILENAME
     doc = snapshot if snapshot is not None else build_trust_snapshot(repo)
-    rendered = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
-    if len(rendered) > MAX_SNAPSHOT_BYTES:
-        raise ValueError("Generated trust snapshot exceeds size limit")
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        mode = None
-    if mode is not None and not stat.S_ISREG(mode):
-        raise ValueError("Refusing to replace a nonregular or symlinked trust snapshot")
-    # A failed write must leave an existing trusted baseline intact. Replace
-    # the directory entry, not the contents of any symlink or hardlink target.
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb", dir=path.parent, prefix=".gatekeeper-snapshot-", delete=False
-        ) as stream:
-            temporary = Path(stream.name)
-            stream.write(rendered)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if mode is not None:
-            temporary.chmod(stat.S_IMODE(mode) & 0o777)
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-    return path
+    return write_bounded_json(path, doc, MAX_SNAPSHOT_BYTES, label="trust snapshot")
 
 
 def load_trust_snapshot(path: Path) -> dict[str, Any]:

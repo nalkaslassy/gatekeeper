@@ -130,6 +130,9 @@ through your normal protected review process. See the
   drift with `gatekeeper review . --online-content`. Both lockfile integrity
   values must be present and verifiable; redirects and cross-origin tarballs
   are rejected. The PR Action stays offline.
+- Local `content snapshot` / `content diff` reject invalid snapshots,
+  symlinked entries, unreadable files and oversized trees rather than reporting
+  a partial comparison. See the [local content limits](docs/reference.md#local-content-inspection).
 - Supporting controls include lockfile and dependency-confusion checks,
   baseline-aware static analysis, optional OSV lookup and CycloneDX SBOMs.
 

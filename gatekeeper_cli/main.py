@@ -29,7 +29,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import __version__
-from .content import compare_content_snapshots, scan_content_tree
+from .content import compare_content_snapshots, load_content_snapshot, scan_content_tree, write_content_snapshot
 from .models import Severity
 from .npm_registry import inspect_npm_versions
 from .policy import POLICY_FILENAME, STARTER_POLICY, load_policy
@@ -321,8 +321,12 @@ def content_snapshot(
     output: Path = typer.Option(Path(".gatekeeper-content.json"), "--output", "-o"),
 ) -> None:
     """Create a static fingerprint for an extracted package directory."""
-    snapshot = scan_content_tree(path.resolve())
-    output.write_text(json.dumps(snapshot, indent=2) + "\n")
+    try:
+        snapshot = scan_content_tree(path)
+        write_content_snapshot(output, snapshot)
+    except (ValueError, OSError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
+        raise typer.Exit(2)
     console.print(
         f"Wrote content snapshot to [bold]{output}[/bold] "
         f"({snapshot['summary']['file_count']} file(s))."
@@ -337,11 +341,11 @@ def content_diff(
 ) -> None:
     """Compare an extracted package directory with a prior content snapshot."""
     try:
-        before = json.loads(baseline.read_text())
-    except (json.JSONDecodeError, OSError) as exc:
-        err_console.print(f"error: invalid content baseline: {exc}")
+        before = load_content_snapshot(baseline)
+        diff = compare_content_snapshots(before, scan_content_tree(path))
+    except (ValueError, OSError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
         raise typer.Exit(2)
-    diff = compare_content_snapshots(before, scan_content_tree(path.resolve()))
 
     if output_format == "json":
         print(json.dumps(diff, indent=2))

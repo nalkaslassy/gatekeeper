@@ -9,6 +9,8 @@ The project follows semantic versioning for published releases.
 ## [0.1.3] - pending publication
 
 ### Security
+- Bound local content inspection by file size, total bytes, file and entry counts; reject unreadable entries, symlinks and special files rather than silently scanning a partial tree.
+- Validate and atomically persist content snapshots, rejecting duplicate JSON fields, inconsistent summaries and invalid file records. Flag existing static patterns appearing in new files as medium-severity evidence.
 - Fail closed on unsupported or malformed packageManager declarations and conflicting Python version evidence; record simple exact pyproject pins and reject unsupported requirements directives and unresolved direct references.
 - Add opt-in strict REVIEW enforcement in the CLI and GitHub Action, preserving the decision and default behavior.
 - Block observed weakening or malformed replacement of recognizable npm integrity metadata during version upgrades; REVIEW newly visible lifecycle execution or lost lifecycle-script coverage.

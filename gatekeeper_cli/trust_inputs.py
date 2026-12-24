@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import tempfile
 import stat
 from pathlib import Path
 from typing import Any
@@ -107,3 +109,34 @@ def read_json(path: Path, limit: int) -> Any:
         return parse_json_bytes(read_bounded(path, limit))
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"{path.name}: invalid or over-limit JSON: {exc}") from exc
+
+
+def write_bounded_json(path: Path, doc: Any, limit: int, *, label: str) -> Path:
+    """Bound and atomically replace a regular JSON output, without following links."""
+    rendered = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+    if len(rendered) > limit:
+        raise ValueError(f"Generated {label} exceeds size limit")
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        mode = None
+    if mode is not None and not stat.S_ISREG(mode):
+        raise ValueError(f"Refusing to replace a nonregular or symlinked {label}")
+    # A failed write must leave an existing trusted baseline intact. Replace
+    # the directory entry, not the contents of any symlink or hardlink target.
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=path.parent, prefix=".gatekeeper-snapshot-", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(rendered)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if mode is not None:
+            temporary.chmod(stat.S_IMODE(mode) & 0o777)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return path
