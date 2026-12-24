@@ -9,6 +9,7 @@ The project follows semantic versioning for published releases.
 ## [0.1.3] - pending publication
 
 ### Security
+- Require PyYAML 6.0.5 or newer, incorporating the upstream fix for CVE-2026-142207 while retaining isolated and bounded YAML processing.
 - Reject root npm shrinkwrap files even when package-lock.json coexists; review only the supported active lockfile.
 - Reject symlinked or out-of-checkout pull request review directories, reuse one bounded requirements.txt read, and bound total npm archive expansion and member counts while rejecting truncated gzip streams.
 - Bound offline trust metadata reads; reject ambiguous JSON, nonregular inputs and malformed present Python TOML in the trust-review path.

@@ -234,3 +234,22 @@ def test_release_requires_exact_successful_main_ci():
     assert "head_sha=$COMMIT&branch=main&event=push&status=success" in release
     assert '.head_sha == $commit' in release
     assert '.conclusion == "success"' in release
+
+
+def test_runtime_requires_fixed_pyyaml_version():
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
+
+    project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+    requirements = [Requirement(item) for item in project["dependencies"]]
+    requirement = next(item for item in requirements if item.name.lower() == "pyyaml")
+    assert any(
+        spec.operator in {">=", ">"} and Version(spec.version) >= Version("6.0.5")
+        for spec in requirement.specifier
+    )
+    assert not requirement.specifier.contains("6.0.4", prereleases=True)
+    assert requirement.specifier.contains(yaml.__version__)
