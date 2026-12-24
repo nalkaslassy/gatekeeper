@@ -85,7 +85,10 @@ def _parse_lock_packages(path: Path, *, strict: bool = False) -> dict[str, str]:
         if strict and (not isinstance(name, str) or not name.strip() or not isinstance(version, str) or not version.strip()):
             raise ValueError(f"Invalid Python dependency metadata: {path.name}: missing name or version")
         if name and version:
-            out[normalize_pypi_name(name)] = version
+            normalized = normalize_pypi_name(name)
+            if strict and normalized in out and out[normalized] != version:
+                raise ValueError(f"Ambiguous Python dependency versions in {path.name}: {normalized}")
+            out[normalized] = version
     return out
 
 
@@ -93,7 +96,11 @@ def resolved_versions(repo: Path, *, strict: bool = False) -> dict[str, str]:
     """Merge poetry.lock and uv.lock resolved versions (normalized name ->
     version). If both exist, uv.lock wins on conflict — it's the more
     recently-introduced tool and the one more likely to be the actively
-    used one when both files are present."""
+    used one when both files are present. Strict trust review rejects conflicting
+    versions instead of guessing which recorded environment is active."""
     merged = _parse_lock_packages(repo / "poetry.lock", strict=strict)
-    merged.update(_parse_lock_packages(repo / "uv.lock", strict=strict))
+    uv = _parse_lock_packages(repo / "uv.lock", strict=strict)
+    if strict and any(merged[name] != version for name, version in uv.items() if name in merged):
+        raise ValueError("Conflicting Python dependency versions between poetry.lock and uv.lock")
+    merged.update(uv)
     return merged

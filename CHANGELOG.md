@@ -9,6 +9,8 @@ The project follows semantic versioning for published releases.
 ## [0.1.3] - pending publication
 
 ### Security
+- Fail closed on unsupported or malformed packageManager declarations and conflicting Python version evidence; record simple exact pyproject pins and reject unsupported requirements directives and unresolved direct references.
+- Add opt-in strict REVIEW enforcement in the CLI and GitHub Action, preserving the decision and default behavior.
 - Block observed weakening or malformed replacement of recognizable npm integrity metadata during version upgrades; REVIEW newly visible lifecycle execution or lost lifecycle-script coverage.
 - Reject ambiguous version-1 npm lockfiles with a modern packages table and incomplete or ambiguous registry metadata.
 - Use one bounded, atomic trust-snapshot writer for default and explicit output paths; refuse symlink and nonregular targets and distinguish unreadable metadata from absent inputs.
@@ -20,6 +22,7 @@ The project follows semantic versioning for published releases.
 - Reject unsupported transport types and recursive aliases; see docs/yaml-worker.md for compatibility boundaries.
 
 ### Validation and maintenance
+- Run 1,200 deterministic generated malformed-input and expected-decision cases in the regular test suite.
 - Separate scheduled published dependency audits from release candidates; audit the exact new release after publication and require successful main CI for the tagged commit.
 - Isolate Action Python helpers and reports from candidate repository files and verify decision/exit consistency.
 - Add integer boundary, error propagation, timeout and 3,000-package synthetic pnpm regression tests; verify installed-wheel YAML processing on Windows and macOS.

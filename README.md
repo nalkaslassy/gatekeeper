@@ -86,7 +86,7 @@ gatekeeper review .
 | REVIEW | Non-blocking changes deserve human attention |
 | BLOCK | High or critical trust drift should fail the gate |
 
-Exit codes: 0 = passed (including REVIEW), 1 = blocked, 2 = execution or configuration error.
+Exit codes: 0 = passed (including REVIEW by default), 1 = blocked, 2 = execution or configuration error. Use `gatekeeper review . --fail-on-review` to make REVIEW fail the check as well without changing the reported decision.
 
 ## GitHub Actions
 
@@ -113,7 +113,7 @@ closed. Results appear in the job summary and a JSON report; the Action's
 `report-file` output gives its runner-temporary path. Use a trusted runner
 and workflow; the example uses Linux.
 
-To enforce BLOCK, configure the review job as a required status check on your
+To enforce BLOCK (or REVIEW as well, with the Action input `fail-on-review: 'true'`), configure the review job as a required status check on your
 protected base branch. Protect the workflow and require review of baseline
 changes; a passing job alone does not enforce merge protection. Use reviewed
 immutable Action SHAs where your security policy requires them. After accepting

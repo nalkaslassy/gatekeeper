@@ -15,6 +15,9 @@ inputs:
   online-content:
     description: "Fetch and verify changed npm releases in trusted non-PR workflows only"
     default: "false"
+  fail-on-review:
+    description: "Fail the required check on REVIEW as well as BLOCK"
+    default: "false"
 
 outputs:
   decision:
@@ -47,6 +50,7 @@ runs:
       env:
         GATEKEEPER_PATH: ${{ inputs.path }}
         GATEKEEPER_ONLINE_CONTENT: ${{ inputs.online-content }}
+        GATEKEEPER_FAIL_ON_REVIEW: ${{ inputs.fail-on-review }}
         GATEKEEPER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         set -euo pipefail
@@ -57,6 +61,12 @@ runs:
         case "$GATEKEEPER_ONLINE_CONTENT" in
           true|false) ;;
           *) echo "online-content must be true or false." >&2; exit 2 ;;
+        esac
+
+        export GATEKEEPER_FAIL_ON_REVIEW="${GATEKEEPER_FAIL_ON_REVIEW:-false}"
+        case "$GATEKEEPER_FAIL_ON_REVIEW" in
+          true|false) ;;
+          *) echo "fail-on-review must be true or false." >&2; exit 2 ;;
         esac
 
         # A pull request must be judged against the trust snapshot from its
@@ -107,6 +117,9 @@ runs:
         if [ "${GATEKEEPER_ONLINE_CONTENT}" = "true" ]; then
           ARGS+=(--online-content)
         fi
+        if [ "$GATEKEEPER_FAIL_ON_REVIEW" = "true" ]; then
+          ARGS+=(--fail-on-review)
+        fi
         set +e
         "${RUNNER_TEMP}/gatekeeper/bin/gatekeeper" review "${ARGS[@]}" > "$REPORT_FILE"
         CODE=$?
@@ -123,11 +136,13 @@ runs:
         import sys
         with open(os.environ["REPORT_FILE"], encoding="utf-8") as fh:
             decision = json.load(fh)["decision"]
-        if decision not in {"pass", "review", "block"} or int(sys.argv[1]) != (1 if decision == "block" else 0):
+        strict = os.environ["GATEKEEPER_FAIL_ON_REVIEW"] == "true"
+        blocked = decision == "block" or (decision == "review" and strict)
+        if decision not in {"pass", "review", "block"} or int(sys.argv[1]) != int(blocked):
             raise SystemExit("Inconsistent Gatekeeper decision or exit code")
         print(decision)
         PY
-        )
+        ) || exit 2
         echo "decision=$DECISION" >> "$GITHUB_OUTPUT"
         echo "report_file=$REPORT_FILE" >> "$GITHUB_OUTPUT"
 

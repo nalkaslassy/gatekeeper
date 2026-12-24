@@ -121,6 +121,9 @@ def review(
         "--registry",
         help="npm-compatible registry used only with --online-content",
     ),
+    fail_on_review: bool = typer.Option(
+        False, "--fail-on-review", help="Also fail the gate on REVIEW decisions.",
+    ),
     output_format: str = typer.Option("text", "--format", help="text | json"),
 ) -> None:
     """Review dependency trust changes and return PASS / REVIEW / BLOCK."""
@@ -181,9 +184,10 @@ def review(
         err_console.print("error: unknown format (text|json)")
         raise typer.Exit(2)
 
-    # REVIEW is non-blocking by default: it is a human-review signal, while
-    # BLOCK is the policy gate. Execution/config failures use exit 2 above.
-    raise typer.Exit(1 if result["decision"] == "block" else 0)
+    # Keep decision semantics separate from the explicitly chosen gate policy.
+    # Execution/config failures use exit 2 above.
+    blocked = result["decision"] == "block" or (fail_on_review and result["decision"] == "review")
+    raise typer.Exit(1 if blocked else 0)
 
 
 @app.command()
