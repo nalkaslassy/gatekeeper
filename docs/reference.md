@@ -144,15 +144,21 @@ root dependency specifications are present they must agree with the manifest.
 Non-link dependency records require nonblank versions, and links require
 targets. These are structural checks, not full npm resolution validation:
 they do not verify semver satisfaction, workspace graphs, every transitive
-edge, or omitted root specification metadata. Run separate reviews per
-project root.
+edge, or omitted root specification metadata. Version 1 lockfiles must not
+contain the modern packages table. For version 2, the modern packages table
+is reviewed, not the separate compatibility representation used by older npm
+clients. Use a compatible modern npm installation workflow. Independently review
+package-manager configuration such as .npmrc, registry and install flags;
+Gatekeeper does not resolve those settings. Run separate reviews per project root.
 
 Persisted trust snapshots are validated before review. Invalid record types, duplicate
 explicit package locators, unsupported ecosystems or inconsistent summary counts
 return an execution error. Legacy schema-v1 snapshots may omit optional fields
 such as locators and edge origins. Summary counts are derived from package records
 for graph-expansion decisions. Validation checks structure, not authenticity;
-continue to use a reviewed baseline from a trusted commit.
+continue to use a reviewed baseline from a trusted commit. Both default and
+explicit snapshot output paths use a bounded writer that refuses nonregular or
+symlink targets and atomically replaces the file only after a completed write.
 
 ### Offline trust input limits (v0.1.3)
 
@@ -162,6 +168,20 @@ JSON inputs reject duplicate object keys, nonstandard numeric constants,
 overlong integer tokens, excessive depth and node count. Reviewed metadata
 files must be regular files rather than symlinks. Malformed present Python
 TOML metadata fails the trust review instead of silently becoming empty.
+Failure to establish whether a metadata path exists is an execution error, not
+an empty input. Explicit online npm metadata uses the same strict bounded JSON
+parser, requires matching package name and version, and rejects malformed
+download metadata before fetching a tarball.
+
+When a previously recognizable npm integrity hash is weakened or becomes
+unrecognized during a version change, the decision is BLOCK. Multiple supported
+digest tokens are considered at their strongest advertised algorithm; this is
+syntax and strength validation, not artifact verification. Legacy unrecognized
+integrity strings cannot establish an algorithm-strength baseline.
+A migration from unknown lifecycle state to a visible install script, or from
+known state to unknown, produces REVIEW, not a claim that the script was newly
+added. REVIEW remains nonblocking by default.
+
 These are input limits, not a hard operating-system memory or CPU sandbox;
 limits are evaluated partly after parsing. Use a bounded, ephemeral CI runner.
 The requirements file is read once with the bounded UTF-8 reader.

@@ -245,10 +245,7 @@ def trust_snapshot(
     target = output or (repo / TRUST_FILENAME)
     try:
         snapshot = build_trust_snapshot(repo)
-        if output:
-            target.write_text(json.dumps(snapshot, indent=2) + "\n")
-        else:
-            write_trust_snapshot(repo, snapshot)
+        write_trust_snapshot(repo, snapshot, output=output)
     except (ValueError, OSError) as exc:
         err_console.print(f"error: {exc}", markup=False)
         raise typer.Exit(2)

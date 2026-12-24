@@ -16,7 +16,6 @@ import gzip
 import hashlib
 import hmac
 import io
-import json
 import posixpath
 import tarfile
 import urllib.error
@@ -28,6 +27,7 @@ from typing import Any
 
 from .content import compare_content_snapshots, scan_content_files
 from .trust_adapters.common import _http_origin
+from .trust_inputs import parse_json_bytes
 
 DEFAULT_REGISTRY = "https://registry.npmjs.org"
 DEFAULT_TIMEOUT_SECONDS = 20
@@ -122,30 +122,26 @@ def fetch_npm_version_metadata(
     with _open(url, timeout=timeout) as response:
         raw = _read_limited(response, MAX_METADATA_BYTES)
     try:
-        doc = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        doc = parse_json_bytes(raw)
+    except (ValueError, RecursionError) as exc:
         raise ValueError(f"invalid npm registry metadata for {package}@{version}") from exc
 
-    dist = doc.get("dist") if isinstance(doc, dict) else None
-    if not isinstance(dist, dict) or not dist.get("tarball"):
-        raise ValueError(f"npm metadata for {package}@{version} has no dist.tarball")
+    if not isinstance(doc, dict) or doc.get("name") != package or doc.get("version") != version:
+        raise ValueError(f"registry returned missing or unexpected package identity for {package}@{version}")
+    dist = doc.get("dist")
+    if not isinstance(dist, dict) or not isinstance(dist.get("tarball"), str) or not dist["tarball"]:
+        raise ValueError(f"npm metadata for {package}@{version} has no valid dist.tarball")
+    if "integrity" in dist and (not isinstance(dist["integrity"], str) or not dist["integrity"].strip()):
+        raise ValueError(f"npm metadata for {package}@{version} has invalid integrity")
 
-    actual_name = str(doc.get("name") or package)
-    actual_version = str(doc.get("version") or version)
-    if actual_name != package or actual_version != version:
-        raise ValueError(
-            f"registry returned unexpected package identity "
-            f"{actual_name}@{actual_version} for {package}@{version}"
-        )
-
-    tarball_url = str(dist["tarball"])
+    tarball_url = dist["tarball"]
     if _https_origin(tarball_url) != origin:
         raise ValueError("npm tarball URL does not match configured registry origin")
     return NpmVersionMetadata(
-        name=actual_name,
-        version=actual_version,
+        name=package,
+        version=version,
         tarball_url=tarball_url,
-        integrity=str(dist["integrity"]) if dist.get("integrity") else None,
+        integrity=dist.get("integrity"),
     )
 
 
