@@ -19,27 +19,32 @@ _REQ_PIN_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)")
 _REQ_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
-def _python_direct_and_sources(repo: Path) -> tuple[set[str], dict[str, str]]:
+def _requirements_lines(repo: Path) -> list[str]:
+    req = repo / "requirements.txt"
+    if not input_present(req):
+        return []
+    try:
+        lines = read_bounded(req, MAX_MANIFEST_BYTES).decode("utf-8").splitlines()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Invalid Python requirements.txt: {exc}") from exc
+    cleaned = [raw.split("#", 1)[0].strip() for raw in lines]
+    return [line for line in cleaned if line and not line.startswith("-")]
+
+
+def _python_direct_and_sources(
+    repo: Path, requirements: list[str]
+) -> tuple[set[str], dict[str, str]]:
     direct: set[str] = set()
     sources: dict[str, str] = {}
 
-    req = repo / "requirements.txt"
-    if input_present(req):
-        try:
-            lines = read_bounded(req, MAX_MANIFEST_BYTES).decode('utf-8').splitlines()
-        except (OSError, ValueError) as exc:
-            raise ValueError(f'Invalid Python requirements.txt: {exc}') from exc
-        for raw in lines:
-            line = raw.split("#", 1)[0].strip()
-            if not line or line.startswith(("-", "--")):
-                continue
-            match = _REQ_NAME_RE.match(line)
-            if not match:
-                continue
-            name = normalize_pypi_name(match.group(1))
-            direct.add(name)
-            if " @ " in line:
-                sources[name] = line.split(" @ ", 1)[1].strip()
+    for line in requirements:
+        match = _REQ_NAME_RE.match(line)
+        if not match:
+            continue
+        name = normalize_pypi_name(match.group(1))
+        direct.add(name)
+        if " @ " in line:
+            sources[name] = line.split(" @ ", 1)[1].strip()
 
     for spec in parse_pyproject_dependencies(repo, strict=True):
         name = normalize_pypi_name(pep508_name(spec))
@@ -51,24 +56,18 @@ def _python_direct_and_sources(repo: Path) -> tuple[set[str], dict[str, str]]:
 
 
 def snapshot(repo: Path) -> list[dict[str, Any]]:
-    direct, sources = _python_direct_and_sources(repo)
+    # Reuse one bounded, UTF-8 read for both passes. Reopening the file creates
+    # an unnecessary unbounded read and could mix two different file states.
+    requirements = _requirements_lines(repo)
+    direct, sources = _python_direct_and_sources(repo, requirements)
     versions = dict(resolved_versions(repo, strict=True))
 
-    req = repo / "requirements.txt"
-    if req.exists():
-        try:
-            lines = req.read_text().splitlines()
-        except OSError:
-            lines = []
-        for raw in lines:
-            line = raw.split("#", 1)[0].strip()
-            if not line or line.startswith(("-", "--")):
-                continue
-            match = _REQ_PIN_RE.match(line)
-            if match:
-                versions.setdefault(
-                    normalize_pypi_name(match.group(1)), match.group(2)
-                )
+    for line in requirements:
+        match = _REQ_PIN_RE.match(line)
+        if match:
+            versions.setdefault(
+                normalize_pypi_name(match.group(1)), match.group(2)
+            )
 
     out: list[dict[str, Any]] = []
     for name, version in versions.items():

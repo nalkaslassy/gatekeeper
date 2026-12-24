@@ -133,14 +133,16 @@ through your normal protected review process. See the
 - Supporting controls include lockfile and dependency-confusion checks,
   baseline-aware static analysis, optional OSV lookup and CycloneDX SBOMs.
 
-Gatekeeper does not execute dependency code or replace vulnerability scanners. v0.1.3 adds [process-isolated YAML parsing](docs/yaml-worker.md) with a hard worker timeout; this is defense in depth, not an upstream PyYAML fix or a memory sandbox.
+Gatekeeper does not execute dependency code or replace vulnerability scanners. v0.1.3 adds [process-isolated YAML parsing](docs/yaml-worker.md) with a hard worker timeout; this is defense in depth, not a memory sandbox. The package also requires PyYAML 6.0.5 or newer, which includes the upstream fix for CVE-2026-142207.
 Trust-drift coverage is strongest for npm lockfiles; see the
 [coverage matrix and known limitations](docs/reference.md#supply-chain-coverage).
 Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the
 [stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation)
 for limitations. pnpm and Yarn do not yet have trust snapshot adapters.
 Root JavaScript projects with declared dependencies but no package-lock.json,
-or only an unsupported lockfile, return an execution error. Missing required
+or only an unsupported lockfile, return an execution error. A root
+`npm-shrinkwrap.json` is also rejected when package-lock coexists because npm
+uses shrinkwrap in preference to package-lock. Missing required
 root dependency records, incomplete package versions and conflicting root
 dependency specifications also fail review. These checks do not replace npm's
 own manifest/lockfile consistency validation. Review scope is

@@ -44,6 +44,31 @@ def test_tarball_parser_strips_package_prefix_and_never_extracts_to_disk():
     assert files == {"lib/index.js": b"module.exports = 1;\n"}
 
 
+def test_tarball_limits_headers_and_padding_not_just_file_payload(monkeypatch):
+    monkeypatch.setattr(npm_registry, "MAX_ARCHIVE_BYTES", 2048, raising=False)
+    data = _tarball({"lib/index.js": "small"})
+    with pytest.raises(ValueError, match="archive.*limit"):
+        files_from_npm_tarball(data)
+
+
+def test_tarball_rejects_truncated_gzip_trailer():
+    data = _tarball({"lib/index.js": "small"})
+    with pytest.raises(ValueError, match="invalid npm tarball"):
+        files_from_npm_tarball(data[:-8])
+
+
+def test_tarball_counts_non_file_members(monkeypatch):
+    monkeypatch.setattr(npm_registry, "MAX_ARCHIVE_MEMBERS", 2)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name in ("package/a", "package/b", "package/c"):
+            item = tarfile.TarInfo(name)
+            item.type = tarfile.DIRTYPE
+            tar.addfile(item)
+    with pytest.raises(ValueError, match="member count"):
+        files_from_npm_tarball(buf.getvalue())
+
+
 def test_tarball_parser_rejects_path_traversal():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:

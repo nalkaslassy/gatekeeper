@@ -95,6 +95,9 @@ and independently verifies the corresponding trusted and candidate lockfile
 integrity values before static content comparison. Missing or unverifiable
 integrity fails the online review. Redirects and cross-origin tarball URLs
 are rejected; some registries that use CDNs are therefore unsupported.
+Archive processing bounds total decompressed bytes (128 MiB), including
+headers and padding, regular-file payloads (100 MiB), and member count
+(40,000 including non-file entries); truncated gzip streams are rejected.
 Use only an explicitly trusted registry and an isolated analysis environment;
 this is not a general network sandbox. Standalone `inspect npm` verifies
 registry metadata, not a repository lockfile. The composite Action rejects
@@ -131,8 +134,11 @@ when Python dependencies are present. If a trusted baseline contained npm
 packages, removal of its lockfile also causes an error; intentionally removing
 that project requires a separately reviewed baseline refresh. Removing all
 packages while retaining a valid empty npm lockfile remains supported.
-When multiple lockfiles coexist, only the npm package-lock is reviewed by the
-npm adapter. Required root production/development dependencies must have root
+If a root `npm-shrinkwrap.json` is present, review fails even when
+`package-lock.json` also exists, because npm gives shrinkwrap precedence.
+Other lockfiles that coexist with package-lock are not reviewed by the npm
+adapter: use this gate only for the supported npm installation workflow.
+Required root production/development dependencies must have root
 lockfile records; optional and peer dependencies may be absent. When v2/v3
 root dependency specifications are present they must agree with the manifest.
 Non-link dependency records require nonblank versions, and links require
@@ -158,6 +164,10 @@ files must be regular files rather than symlinks. Malformed present Python
 TOML metadata fails the trust review instead of silently becoming empty.
 These are input limits, not a hard operating-system memory or CPU sandbox;
 limits are evaluated partly after parsing. Use a bounded, ephemeral CI runner.
+The requirements file is read once with the bounded UTF-8 reader.
+The PR Action also requires a relative, nonsymlinked directory path within
+the checkout, so the selected candidate project corresponds to the trusted
+baseline's path.
 Python dependency interpretation remains partial (including name-based
 version mapping, not complete environment-specific resolution).
 This applies to the trust snapshot/review path, not every supporting analyzer.

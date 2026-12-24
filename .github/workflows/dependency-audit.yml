@@ -148,15 +148,17 @@ jobs:
           version = pins.get("pyyaml")
           if version is None:
               raise ValueError("Expected PyYAML in published Gatekeeper resolution")
-          affected = Version(version) <= Version("6.0.4")
+          affected = Version(version) < Version("6.0.5")
           record = {
               "id": "CVE-2026-142207",
               "package": "pyyaml",
               "resolved_version": version,
               "affected_range": "<=6.0.4",
-              "status": "affected-upstream" if affected else "requires-fix-verification",
+              "verified_fixed_version": "6.0.5",
+              "status": "below-fixed-version" if affected else "outside-known-affected-range",
               "source": "https://osv.dev/vulnerability/CVE-2026-142207",
-              "note": "Application-level mitigations are not an upstream fix."
+              "fix_source": "https://github.com/yaml/pyyaml/releases/tag/6.0.5",
+              "note": "Status applies only to this advisory; retain independent parser limits."
           }
           Path("audit/tracked-advisories.json").write_text(json.dumps([record], indent=2) + "\n")
           summary = (
@@ -169,7 +171,7 @@ jobs:
           if affected:
               print("::warning::Known upstream PyYAML advisory remains applicable; see tracked-advisories.json")
           else:
-              print("::warning::Review upstream fix before closing tracked PyYAML advisory")
+              print("Resolved PyYAML is at or above the verified fixed version for this advisory.")
           PY
       - name: Preserve dated dependency and audit evidence
         if: always()

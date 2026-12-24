@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import gzip
 import hashlib
 import hmac
 import io
@@ -21,6 +22,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -33,6 +35,10 @@ MAX_METADATA_BYTES = 2 * 1024 * 1024
 MAX_TARBALL_BYTES = 25 * 1024 * 1024
 MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
 MAX_FILES = 20_000
+# Include tar headers, metadata records, non-file members and padding in the
+# expansion budget, not only regular file payloads.
+MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 40_000
 
 
 @dataclass(frozen=True)
@@ -183,42 +189,53 @@ def _safe_member_path(name: str) -> str | None:
 
 
 def files_from_npm_tarball(data: bytes) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    extracted_bytes = 0
     try:
-        archive = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-    except (tarfile.TarError, OSError) as exc:
+        # Bound total decompression before tar parsing and require gzip EOF,
+        # including trailer validation. Never write archive contents to disk.
+        with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
+            expanded = stream.read(MAX_ARCHIVE_BYTES + 1)
+        if len(expanded) > MAX_ARCHIVE_BYTES:
+            raise ValueError("archive expansion exceeds safety limit")
+        with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+            return _files_from_archive(archive)
+    except (tarfile.TarError, OSError, EOFError, zlib.error) as exc:
         raise ValueError(f"invalid npm tarball: {exc}") from exc
 
-    with archive:
-        for member in archive:
-            if member.issym() or member.islnk():
-                # Static analysis does not need links, and ignoring them prevents
-                # link-target/path traversal concerns.
-                continue
-            if not member.isfile():
-                continue
-            rel = _safe_member_path(member.name)
-            if rel is None:
-                continue
-            if rel in files:
-                raise ValueError(f"duplicate archive path after normalization: {rel!r}")
-            if len(files) >= MAX_FILES:
-                raise ValueError(f"archive exceeds safety limit of {MAX_FILES} files")
-            if member.size < 0:
-                raise ValueError(f"invalid archive member size for {member.name!r}")
-            extracted_bytes += member.size
-            if extracted_bytes > MAX_EXTRACTED_BYTES:
-                raise ValueError(
-                    f"archive expands beyond safety limit of {MAX_EXTRACTED_BYTES} bytes"
-                )
-            stream = archive.extractfile(member)
-            if stream is None:
-                continue
+
+def _files_from_archive(archive: tarfile.TarFile) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    extracted_bytes = 0
+    for index, member in enumerate(archive, start=1):
+        if index > MAX_ARCHIVE_MEMBERS:
+            raise ValueError("archive member count exceeds safety limit")
+        if member.issym() or member.islnk():
+            # Static analysis does not need links, and ignoring them prevents
+            # link-target/path traversal concerns.
+            continue
+        if not member.isfile():
+            continue
+        rel = _safe_member_path(member.name)
+        if rel is None:
+            continue
+        if rel in files:
+            raise ValueError(f"duplicate archive path after normalization: {rel!r}")
+        if len(files) >= MAX_FILES:
+            raise ValueError(f"archive exceeds safety limit of {MAX_FILES} files")
+        if member.size < 0:
+            raise ValueError(f"invalid archive member size for {member.name!r}")
+        extracted_bytes += member.size
+        if extracted_bytes > MAX_EXTRACTED_BYTES:
+            raise ValueError(
+                f"archive expands beyond safety limit of {MAX_EXTRACTED_BYTES} bytes"
+            )
+        stream = archive.extractfile(member)
+        if stream is None:
+            raise ValueError(f"could not read archive member: {member.name!r}")
+        with stream:
             content = stream.read(member.size + 1)
-            if len(content) != member.size:
-                raise ValueError(f"truncated archive member: {member.name!r}")
-            files[rel] = content
+        if len(content) != member.size:
+            raise ValueError(f"truncated archive member: {member.name!r}")
+        files[rel] = content
     return files
 
 

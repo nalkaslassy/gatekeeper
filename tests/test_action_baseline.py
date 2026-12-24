@@ -83,8 +83,10 @@ def test_review_step(tmp_path, base_sha, fetch_status, online, cli_status, expec
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git required")
-@pytest.mark.parametrize("relative_path", [".", "packages/demo"])
-def test_review_fetches_event_commit_from_real_git_repository(tmp_path, relative_path):
+@pytest.mark.parametrize("relative_path,symlinked", [
+    (".", False), ("packages/demo", False), ("packages/demo", True),
+])
+def test_review_fetches_event_commit_from_real_git_repository(tmp_path, relative_path, symlinked):
     """A moving base branch and a candidate snapshot must not change the baseline."""
     import json
 
@@ -111,6 +113,13 @@ def test_review_fetches_event_commit_from_real_git_repository(tmp_path, relative
     (checkout / relative_path / ".gatekeeper-trust.json").write_text(
         '{"fixture":"candidate"}'
     )
+    if symlinked:
+        outside = tmp_path / "outside"
+        (checkout / relative_path).rename(outside)
+        try:
+            (checkout / relative_path).symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("directory symlinks unavailable")
     runtime = tmp_path / "runtime"
     bin_dir = runtime / "gatekeeper" / "bin"
     bin_dir.mkdir(parents=True)
@@ -145,6 +154,11 @@ def test_review_fetches_event_commit_from_real_git_repository(tmp_path, relative
         ["bash", "-e", "-c", script], cwd=checkout, env=env,
         capture_output=True, text=True, timeout=30,
     )
+    if symlinked:
+        assert result.returncode == 2, result.stderr
+        assert not (runtime / "observed.json").exists()
+        assert not (runtime / "output").exists()
+        return
     assert result.returncode == 0, result.stderr
     assert json.loads((runtime / "observed.json").read_text()) == {"fixture": "trusted"}
     assert "decision=pass" in (runtime / "output").read_text()
