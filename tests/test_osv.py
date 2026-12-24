@@ -135,8 +135,9 @@ def test_runner_converts_osv_network_failure_to_error_finding(tmp_path, monkeypa
 def test_malformed_lockfile_does_not_crash(tmp_path):
     (tmp_path / "package-lock.json").write_text("{not valid json")
     result = osv_mod.run_osv(tmp_path, Policy())
-    assert result.ok
+    assert not result.ok
     assert result.findings == []
+    assert result.error
 
 
 def test_dedupes_duplicate_package_version_pairs(tmp_path, monkeypatch):
@@ -204,9 +205,9 @@ def test_pagination_bounded_and_survives_mid_pagination_failure(tmp_path, monkey
     monkeypatch.setattr(osv_mod, "_get_json", lambda url: {})
 
     result = osv_mod.run_osv(tmp_path, Policy())
-    # First page's data must survive even though the second page errored —
-    # this must NOT be treated as a fatal analyzer failure.
-    assert result.ok
+    # First-page evidence survives, but incomplete coverage cannot pass.
+    assert not result.ok
+    assert result.error
     ids = {f.detail["osv_id"] for f in result.findings}
     assert ids == {"GHSA-first-page"}
 

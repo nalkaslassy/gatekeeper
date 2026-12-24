@@ -3,7 +3,6 @@ and render output (text / json / sarif)."""
 
 from __future__ import annotations
 
-import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +11,7 @@ from . import __version__
 from .analyzers import ALL_ANALYZERS
 from .models import AnalyzerResult, Finding, Severity, verdict
 from .policy import Policy
+from .trust_inputs import MAX_SNAPSHOT_BYTES, read_json, write_bounded_json
 
 BASELINE_FILENAME = ".gatekeeper-baseline.json"
 
@@ -27,6 +27,10 @@ def run_scan(repo: Path, policy: Policy, only: list[str] | None = None) -> dict:
     name afterward: same output every run regardless of which one finishes
     first.
     """
+    if only is not None:
+        unknown = sorted(set(only) - set(ALL_ANALYZERS))
+        if unknown:
+            raise ValueError("Unknown analyzer(s): " + ", ".join(unknown))
     findings: list[Finding] = []
     analyzer_meta: dict[str, dict] = {}
     to_run: list[tuple[str, object]] = []
@@ -44,7 +48,14 @@ def run_scan(repo: Path, policy: Policy, only: list[str] | None = None) -> dict:
         with ThreadPoolExecutor(max_workers=len(to_run)) as pool:
             future_to_name = {pool.submit(fn, repo, policy): name for name, fn in to_run}
             for future in future_to_name:
-                results[future_to_name[future]] = future.result()
+                name = future_to_name[future]
+                try:
+                    results[name] = future.result()
+                except Exception as exc:
+                    # A broken analyzer must not produce a clean result or
+                    # discard the other analyzers' findings.
+                    results[name] = AnalyzerResult(name, ok=False, findings=[],
+                                                   error=f"Unexpected {type(exc).__name__}")
 
     for name, _fn in to_run:
         result = results[name]
@@ -60,6 +71,7 @@ def run_scan(repo: Path, policy: Policy, only: list[str] | None = None) -> dict:
             continue
 
         if not result.ok:
+            findings.extend(result.findings)
             findings.append(_error_finding(
                 name, f"Analyzer '{name}' failed: {result.error or 'unknown error'}"))
             analyzer_meta[name] = {"analyzer": name, "status": "error"}
@@ -117,8 +129,12 @@ def _apply_baseline(repo: Path, findings: list[Finding]) -> None:
     if not path.exists():
         return
     try:
-        known = set(json.loads(path.read_text()).get("fingerprints", []))
-    except (json.JSONDecodeError, OSError):
+        doc = read_json(path, MAX_SNAPSHOT_BYTES)
+        fingerprints = doc.get("fingerprints") if isinstance(doc, dict) else None
+        if not isinstance(fingerprints, list) or any(not isinstance(f, str) for f in fingerprints):
+            return
+        known = set(fingerprints)
+    except (ValueError, OSError):
         return  # unreadable baseline: treat everything as new (safer)
     for f in findings:
         if f.fingerprint in known:
@@ -127,17 +143,12 @@ def _apply_baseline(repo: Path, findings: list[Finding]) -> None:
 
 def write_baseline(repo: Path, scan_result: dict) -> Path:
     path = repo / BASELINE_FILENAME
-    path.write_text(json.dumps(
-        {
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "fingerprints": sorted(
-                {f["fingerprint"] for f in scan_result["findings"]
-                 if f["category"] != "error"}
-            ),
-        },
-        indent=2,
-    ))
-    return path
+    return write_bounded_json(path, {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "fingerprints": sorted(
+            {f["fingerprint"] for f in scan_result["findings"] if f["category"] != "error"}
+        ),
+    }, MAX_SNAPSHOT_BYTES, label="scan baseline")
 
 
 # --------------------------------------------------------------------------

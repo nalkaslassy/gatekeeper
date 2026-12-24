@@ -9,6 +9,9 @@ The project follows semantic versioning for published releases.
 ## [0.1.3] - pending publication
 
 ### Security
+- Force Ruff to operate without auto-fixes, fix-only mode, or a repository cache; protect scan reports, SBOMs, and findings baselines from symlink writes and preserve the baseline after incomplete scans.
+- Make enabled OSV lookups fail explicitly on incomplete queries, malformed batches and pagination limits while retaining collected advisories. Bound JSON response sizes and refuse redirects; query npm v1–v3 exact versions with real alias identities.
+- Reject unknown analyzer selections and preserve other analyzer evidence on unexpected analyzer errors.
 - Bound local content inspection by file size, total bytes, file and entry counts; reject unreadable entries, symlinks and special files rather than silently scanning a partial tree.
 - Validate and atomically persist content snapshots, rejecting duplicate JSON fields, inconsistent summaries and invalid file records. Flag existing static patterns appearing in new files as medium-severity evidence.
 - Fail closed on unsupported or malformed packageManager declarations and conflicting Python version evidence; record simple exact pyproject pins and reject unsupported requirements directives and unresolved direct references.

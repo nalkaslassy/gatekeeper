@@ -36,6 +36,7 @@ from .policy import POLICY_FILENAME, STARTER_POLICY, load_policy
 from .review import review_repository
 from .runner import run_scan, to_sarif, write_baseline
 from .sbom import generate_sbom
+from .trust_inputs import MAX_SNAPSHOT_BYTES, write_bounded_json, write_bounded_text
 from .trust import (
     TRUST_FILENAME,
     build_trust_snapshot,
@@ -91,10 +92,18 @@ def scan(
 
     rendered = _render(result, output_format)
     if output:
-        output.write_text(rendered if isinstance(rendered, str) else "")
-        console.print(f"Report written to [bold]{output}[/bold]")
+        try:
+            if output_format == "text":
+                with console.capture() as captured:
+                    _print_text_report(result)
+                rendered = captured.get()
+            write_bounded_text(output, rendered, MAX_SNAPSHOT_BYTES, label="scan report")
+        except (OSError, ValueError) as exc:
+            err_console.print(f"error: {exc}", markup=False)
+            raise typer.Exit(2)
+        console.print(f"Report written to {output}", markup=False)
         if output_format == "text":
-            console.print(rendered)
+            console.print(rendered, markup=False)
     elif output_format == "text":
         _print_text_report(result)
     else:
@@ -202,7 +211,14 @@ def baseline(
     except ValueError as exc:
         err_console.print(f"error: {exc}")
         raise typer.Exit(2)
-    out = write_baseline(path, result)
+    if any(f["category"] == "error" for f in result["findings"]):
+        err_console.print("error: scan incomplete; existing baseline preserved", markup=False)
+        raise typer.Exit(2)
+    try:
+        out = write_baseline(path, result)
+    except (ValueError, OSError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
+        raise typer.Exit(2)
     console.print(
         f"Baseline written to [bold]{out}[/bold] "
         f"({len(result['findings'])} findings recorded). "
@@ -214,10 +230,14 @@ def baseline(
 def policy_init(path: Path = typer.Argument(Path("."), file_okay=False)) -> None:
     """Write a starter gatekeeper.yaml."""
     target = path / POLICY_FILENAME
-    if target.exists():
-        err_console.print(f"error: {target} already exists")
+    try:
+        # Exclusive creation refuses even dangling symlinks and prevents
+        # replacing a file created between a presence check and write.
+        with target.open("x", encoding="utf-8") as stream:
+            stream.write(STARTER_POLICY)
+    except OSError as exc:
+        err_console.print(f"error: {exc}", markup=False)
         raise typer.Exit(2)
-    target.write_text(STARTER_POLICY)
     console.print(f"Wrote starter policy to [bold]{target}[/bold]")
 
 
@@ -437,8 +457,12 @@ def sbom(
     output: Path = typer.Option(Path("bom.cdx.json"), "--output", "-o"),
 ) -> None:
     """Generate a static CycloneDX 1.6 SBOM from supported manifests/lockfiles."""
-    doc = generate_sbom(path.resolve())
-    output.write_text(json.dumps(doc, indent=2) + "\n")
+    try:
+        doc = generate_sbom(path.resolve())
+        write_bounded_json(output, doc, MAX_SNAPSHOT_BYTES, label="SBOM")
+    except (OSError, ValueError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
+        raise typer.Exit(2)
     console.print(
         f"Wrote CycloneDX SBOM to [bold]{output}[/bold] "
         f"({len(doc['components'])} component(s))."

@@ -40,8 +40,8 @@ analyzers:
 
   # Opt-in: known-vulnerability + known-malicious-package lookup via OSV.dev.
   # Disabled by default because, unlike every other analyzer here, it makes
-  # network calls. required: false is recommended so an OSV.dev outage or a
-  # network-restricted CI runner doesn't fail the scan closed.
+  # network calls. If enabled, incomplete queries fail the scan rather
+  # than silently reporting no vulnerabilities.
   osv:       { enabled: false, required: false }
 
 supply_chain:
