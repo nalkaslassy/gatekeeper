@@ -62,7 +62,7 @@ def run_ruff(repo: Path, policy: Policy) -> AnalyzerResult:
     if shutil.which("ruff") is None:
         return AnalyzerResult(name, ok=True, findings=[], skipped=True)
     try:
-        proc = _run(["ruff", "check", ".", "--output-format", "json"], repo)
+        proc = _run(["ruff", "check", ".", "--no-fix", "--no-fix-only", "--no-cache", "--output-format", "json"], repo)
         # ruff exits 1 when findings exist; that is not a tool failure.
         if proc.returncode not in (0, 1):
             return AnalyzerResult(name, ok=False, findings=[], error=proc.stderr[-2000:])

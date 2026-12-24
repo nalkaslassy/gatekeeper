@@ -113,7 +113,12 @@ def read_json(path: Path, limit: int) -> Any:
 
 def write_bounded_json(path: Path, doc: Any, limit: int, *, label: str) -> Path:
     """Bound and atomically replace a regular JSON output, without following links."""
-    rendered = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+    return write_bounded_text(path, json.dumps(doc, indent=2) + "\n", limit, label=label)
+
+
+def write_bounded_text(path: Path, text: str, limit: int, *, label: str) -> Path:
+    """Atomically write an explicitly requested regular output file."""
+    rendered = text.encode("utf-8")
     if len(rendered) > limit:
         raise ValueError(f"Generated {label} exceeds size limit")
     try:

@@ -136,7 +136,12 @@ through your normal protected review process. See the
 - Supporting controls include lockfile and dependency-confusion checks,
   baseline-aware static analysis, optional OSV lookup and CycloneDX SBOMs.
 
-Gatekeeper does not execute dependency code or replace vulnerability scanners. v0.1.3 adds [process-isolated YAML parsing](docs/yaml-worker.md) with a hard worker timeout; this is defense in depth, not a memory sandbox. The package also requires PyYAML 6.0.5 or newer, which includes the upstream fix for CVE-2026-142207.
+Gatekeeper does not execute dependency code or replace vulnerability scanners.
+The default `review` command and PR Action detect trust drift, not known-CVE
+coverage. Pair them with your usual vulnerability scanner. The optional
+`scan` OSV analyzer queries known advisories and malicious-package records
+for supported exact package versions; enable it only if sending dependency
+names and versions to OSV.dev is acceptable. v0.1.3 adds [process-isolated YAML parsing](docs/yaml-worker.md) with a hard worker timeout; this is defense in depth, not a memory sandbox. The package also requires PyYAML 6.0.5 or newer, which includes the upstream fix for CVE-2026-142207.
 Trust-drift coverage is strongest for npm lockfiles; see the
 [coverage matrix and known limitations](docs/reference.md#supply-chain-coverage).
 Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the

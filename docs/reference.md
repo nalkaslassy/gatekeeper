@@ -25,7 +25,12 @@
 
 Exit codes: `0` passed · `1` blocking findings · `2` execution/config error.
 A crashed or missing *required* analyzer is a failure — Gatekeeper fails
-closed, never open.
+closed, never open. An enabled analyzer's incomplete scan is an error, and
+an incomplete scan cannot refresh the findings baseline. Ruff is run without
+automatic fixes or a repository cache, even when project settings enable them.
+Explicit report, SBOM, and baseline writes use bounded atomic replacement of
+regular files; symlinks and special files are refused. Choose output paths
+carefully because an existing explicitly selected regular file is replaced.
 
 ## Local content inspection
 
@@ -243,7 +248,7 @@ What's covered today, and what still requires a human or a heavier tool:
 | Unpinned `requirements.txt` entries | `lockfile` | no | ✅ |
 | Unpinned `pyproject.toml` `[project.dependencies]` | `lockfile` | no | ✅ on Python 3.10+ (tomli backport on 3.10), suppressed when a `poetry.lock`/`uv.lock` resolves the dependency to an exact version regardless of the range in the manifest |
 | Typosquat package names (`expres` vs `express`) | `typosquat` | no | ✅ edit-distance ≤2 against a bundled, curated (not download-ranked) list — expect false negatives for anything not on the list, and treat hits as "look closer," not proof. Also checks `pyproject.toml` deps, and scoped npm packages both by their unscoped part (`@myorg/expres`) and by scope lookalike (`@type/x` vs the real `@types/x`). Suppressible per-name via `supply_chain.typosquat_allow` |
-| Known CVEs/advisories for pinned versions | `osv` (opt-in) | **yes**, OSV.dev | ✅ when enabled — resolves versions from `requirements.txt`/`pyproject.toml` exact pins and `poetry.lock`/`uv.lock`, with the lockfile winning on conflict |
+| Known CVEs/advisories for pinned versions | `osv` (opt-in) | **yes**, OSV.dev | ✅ when enabled — npm package-lock v1–v3 exact registry versions (including aliases), `requirements.txt`/`pyproject.toml` exact pins and `poetry.lock`/`uv.lock`; not arbitrary source URLs or every ecosystem |
 | Known-malicious package versions | `osv` (opt-in) | **yes**, OSV.dev | ✅ when enabled — OSV ingests the OpenSSF malicious-packages feed as `MAL-*` advisories |
 | CycloneDX SBOM from supported lockfiles/manifests | `gatekeeper sbom` | no | ✅ npm package-lock (v1-v3), exact requirements.txt pins, poetry.lock, uv.lock |
 | Dependency-confusion exposure for configured internal names/scopes | `dependency_confusion` | no | ✅ verifies repo config binds private npm/PyPI names to private registries; does not claim a public-name collision without an online check |
@@ -265,7 +270,14 @@ gap the way an unpinned `requirements.txt` (meant for reproducible installs)
 is. This repo's own `pyproject.toml` gets flagged by its own rule as a result.
 For library projects, adjust `supply_chain.unpinned_python_deps` if this check is too noisy.
 
-`osv` is opt-in and off by default because it makes network requests. `gatekeeper review --online-content` is the other explicit networked path. Normal `review`, trust snapshots, lockfile analysis, dependency-confusion checks, and local content analysis remain offline.
+`osv` is opt-in and off by default because it makes network requests. It
+sends dependency names and exact versions to OSV.dev; do not enable it for
+confidential package inventories unless that disclosure is authorized.
+Incomplete/malformed responses, request failures, and query/pagination limits
+produce analyzer errors; already collected advisories remain visible. Missing
+advisory detail alone retains a conservative high-severity finding. This is not
+an assurance that an advisory database is complete. The offline PR gate is a
+trust-drift check, not a known-vulnerability lookup. `gatekeeper review --online-content` is the other explicit networked path. Normal `review`, trust snapshots, lockfile analysis, dependency-confusion checks, and local content analysis remain offline.
 
 ## Design principles
 

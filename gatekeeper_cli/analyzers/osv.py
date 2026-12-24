@@ -8,9 +8,9 @@ be explicitly turned on:
     analyzers:
       osv: { enabled: true, required: false }
 
-`required: false` is strongly recommended — an OSV.dev outage or a
-network-restricted CI runner should not fail a scan closed for a check
-that is inherently best-effort over the network.
+OSV is opt-in. An incomplete advisory query is an analyzer error, even
+if the API supplied some findings. Missing detail enrichment retains
+the advisory with a conservative severity.
 
 OSV ingests the OpenSSF "malicious packages" feed as ordinary advisories
 whose id/alias is prefixed "MAL-"; a hit there is reported as a critical
@@ -25,6 +25,9 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import quote
+
+from ..trust_inputs import MAX_LOCKFILE_BYTES, input_present, parse_json_bytes, read_json
 
 from ..models import AnalyzerResult, Finding, Severity
 from ..policy import Policy
@@ -51,8 +54,10 @@ DETAIL_FETCH_WORKERS = 8
 # matches an unusually large number of advisories. Bounded defensively so a
 # misbehaving server can't make this loop forever.
 MAX_QUERYBATCH_PAGES = 10
+MAX_OSV_RESPONSE_BYTES = 16 * 1024 * 1024
+MAX_OSV_QUERIES = 20_000
 
-_NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError)
+_NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ValueError, OSError, RecursionError)
 
 _DB_SEVERITY_MAP = {
     "LOW": Severity.LOW,
@@ -73,39 +78,95 @@ def _require_https(url: str) -> None:
         raise ValueError(f"refusing non-https URL: {url!r}")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("OSV redirect refused")
+
+
+def _request_json(req: urllib.request.Request) -> dict:
+    _require_https(req.full_url)
+    with urllib.request.build_opener(_NoRedirect()).open(req, timeout=OSV_TIMEOUT_SECONDS) as resp:
+        raw = resp.read(MAX_OSV_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_OSV_RESPONSE_BYTES:
+        raise ValueError("OSV response exceeds size limit")
+    doc = parse_json_bytes(raw)
+    if not isinstance(doc, dict):
+        raise ValueError("Invalid OSV response object")
+    return doc
+
+
 def _post_json(url: str, payload: dict) -> dict:
     _require_https(url)
     data = json.dumps(payload).encode()
-    req = urllib.request.Request(
+    return _request_json(urllib.request.Request(
         url, data=data, headers={"Content-Type": "application/json"}, method="POST"
-    )
-    with urllib.request.urlopen(req, timeout=OSV_TIMEOUT_SECONDS) as resp:  # nosec B310
-        return json.loads(resp.read())
+    ))
 
 
 def _get_json(url: str) -> dict:
     _require_https(url)
-    req = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(req, timeout=OSV_TIMEOUT_SECONDS) as resp:  # nosec B310
-        return json.loads(resp.read())
+    return _request_json(urllib.request.Request(url, method="GET"))
+
+
+_NPM_NAME = re.compile(r"(?:@[a-zA-Z0-9._~-]+/)?[a-zA-Z0-9._~-]+")
+_NPM_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 
 
 def _npm_packages(repo: Path) -> list[tuple[str, str]]:
+    # Read the lockfile that npm actually uses. Shrinkwrap is not a supported
+    # OSV input; a misleading clean result against the inactive lock is worse
+    # than an explicit unsupported-input error.
+    if input_present(repo / "npm-shrinkwrap.json"):
+        raise ValueError("OSV does not support npm-shrinkwrap.json")
     lock = repo / "package-lock.json"
-    if not lock.exists():
+    if not input_present(lock):
         return []
-    try:
-        data = json.loads(lock.read_text())
-    except (json.JSONDecodeError, OSError):
-        return []
+    data = read_json(lock, MAX_LOCKFILE_BYTES)
+    if not isinstance(data, dict) or type(data.get("lockfileVersion")) is not int:
+        raise ValueError("Invalid npm lockfile for OSV lookup")
     out: list[tuple[str, str]] = []
-    for pkg_path, meta in (data.get("packages") or {}).items():
-        if not pkg_path or not isinstance(meta, dict):
-            continue
+
+    def add(name, meta):
+        if not isinstance(meta, dict) or not isinstance(name, str):
+            raise ValueError("Invalid npm package record for OSV lookup")
+        if meta.get("link") is True:
+            return
         version = meta.get("version")
-        if not version:
-            continue
-        out.append((pkg_path.split("node_modules/")[-1], version))
+        actual = meta.get("name", name)
+        if not isinstance(actual, str) or not isinstance(version, str) or not version:
+            raise ValueError("Missing npm package identity/version for OSV lookup")
+        # npm v1 records aliases as npm:actual-name@version; v2/v3 use
+        # the real package name in the entry's name field.
+        if version.startswith("npm:"):
+            actual, sep, version = version[4:].rpartition("@")
+            if not sep or not actual:
+                raise ValueError("Invalid npm alias for OSV lookup")
+        if not _NPM_NAME.fullmatch(actual):
+            raise ValueError("Invalid npm package name for OSV lookup")
+        # URL/git/file specs are not exact published versions. Never send
+        # those potentially credential-bearing strings to the advisory API.
+        if _NPM_VERSION.fullmatch(version):
+            out.append((actual, version))
+
+    if data["lockfileVersion"] in (2, 3):
+        packages = data.get("packages")
+        if not isinstance(packages, dict):
+            raise ValueError("Missing npm packages table for OSV lookup")
+        for path, meta in packages.items():
+            if "node_modules/" in path:
+                add(path.rsplit("node_modules/", 1)[-1], meta)
+    elif data["lockfileVersion"] == 1:
+        pending = [data.get("dependencies", {})]
+        while pending:
+            deps = pending.pop()
+            if not isinstance(deps, dict):
+                raise ValueError("Invalid npm dependencies table for OSV lookup")
+            for name, meta in deps.items():
+                add(name, meta)
+                if "dependencies" in meta:
+                    pending.append(meta["dependencies"])
+    else:
+        raise ValueError("Unsupported npm lockfile version for OSV lookup")
     return out
 
 
@@ -166,39 +227,46 @@ def _querybatch_page(queries: list[dict]) -> list[dict]:
     for i in range(0, len(queries), OSV_BATCH_SIZE):
         chunk = queries[i:i + OSV_BATCH_SIZE]
         resp = _post_json(OSV_QUERYBATCH_URL, {"queries": chunk})
-        results.extend(resp.get("results", []))
+        page = resp.get("results") if isinstance(resp, dict) else None
+        if not isinstance(page, list) or len(page) != len(chunk):
+            raise ValueError("OSV returned an incomplete or mismatched batch")
+        for result in page:
+            if not isinstance(result, dict) or "error" in result:
+                raise ValueError("Invalid OSV query result")
+            vulns = result.get("vulns", [])
+            if not isinstance(vulns, list) or any(
+                not isinstance(v, dict) or not isinstance(v.get("id"), str)
+                or not v["id"].strip() for v in vulns
+            ):
+                raise ValueError("Invalid OSV advisory records")
+            if "next_page_token" in result and not isinstance(result["next_page_token"], str):
+                raise ValueError("Invalid OSV pagination token")
+        results.extend(page)
     return results
 
 
-def _collect_vulns(queries: list[dict]) -> list[list[dict]]:
-    """Run querybatch for `queries`, following each result's next_page_token
-    until exhausted (bounded by MAX_QUERYBATCH_PAGES). Returns one aggregated
-    list of brief vuln dicts per query, in the same order as `queries`.
-
-    A failure on the first page is a hard failure (propagates — there is no
-    data to report at all). A failure on a later page keeps whatever was
-    already collected instead of discarding it: a partial result is more
-    useful than none, and it isn't a case this analyzer should fail closed
-    on the way a crashed/missing tool does.
-    """
+def _collect_vulns(queries: list[dict]) -> tuple[list[list[dict]], str | None]:
+    """Keep completed page findings but never report incomplete coverage as OK."""
     aggregated: list[list[dict]] = [[] for _ in queries]
     pending_indexes = list(range(len(queries)))
     current_queries = list(queries)
 
-    for page_num in range(MAX_QUERYBATCH_PAGES):
+    for _ in range(MAX_QUERYBATCH_PAGES):
         if not pending_indexes:
-            break
+            return aggregated, None
         try:
             results = _querybatch_page(current_queries)
-        except _NETWORK_ERRORS:
-            if page_num == 0:
-                raise
-            break
+        except _NETWORK_ERRORS as exc:
+            return aggregated, f"OSV.dev query incomplete: {exc}"
 
         next_queries: list[dict] = []
         next_indexes: list[int] = []
         for idx, result in zip(pending_indexes, results):
-            aggregated[idx].extend(result.get("vulns") or [])
+            known = {v["id"] for v in aggregated[idx]}
+            for vuln in result.get("vulns", []):
+                if vuln["id"] not in known:
+                    aggregated[idx].append(vuln)
+                    known.add(vuln["id"])
             token = result.get("next_page_token")
             if token:
                 q = dict(queries[idx])
@@ -208,12 +276,24 @@ def _collect_vulns(queries: list[dict]) -> list[list[dict]]:
         current_queries = next_queries
         pending_indexes = next_indexes
 
-    return aggregated
+    error = "OSV.dev query incomplete: pagination limit reached" if pending_indexes else None
+    return aggregated, error
 
 
 def _fetch_detail_safe(vuln_id: str) -> dict:
     try:
-        return _get_json(OSV_VULN_URL.format(id=vuln_id))
+        detail = _get_json(OSV_VULN_URL.format(id=quote(vuln_id, safe="")))
+        if not isinstance(detail, dict) or detail.get("id") != vuln_id:
+            return {}
+        aliases = detail.get("aliases", [])
+        db = detail.get("database_specific", {})
+        if not isinstance(aliases, list) or any(not isinstance(a, str) for a in aliases):
+            return {}
+        if not isinstance(db, dict):
+            return {}
+        if any(k in detail and not isinstance(detail[k], str) for k in ("summary", "details")):
+            return {}
+        return detail
     except _NETWORK_ERRORS:
         return {}
 
@@ -236,10 +316,14 @@ def _fetch_details(vuln_ids: list[str]) -> dict[str, dict]:
 
 def run_osv(repo: Path, policy: Policy) -> AnalyzerResult:
     analyzer_name = "osv"
-    raw_packages: list[tuple[str, str, str]] = (
-        [("npm", n, v) for n, v in _npm_packages(repo)]
-        + [("PyPI", n, v) for n, v in _pypi_packages(repo)]
-    )
+    try:
+        raw_packages: list[tuple[str, str, str]] = (
+            [("npm", n, v) for n, v in _npm_packages(repo)]
+            + [("PyPI", n, v) for n, v in _pypi_packages(repo)]
+        )
+    except (ValueError, OSError, RecursionError) as exc:
+        return AnalyzerResult(analyzer_name, ok=False, findings=[],
+                              error=f"Invalid dependency input for OSV: {exc}")
     if not raw_packages:
         return AnalyzerResult(analyzer_name, ok=True, findings=[])
 
@@ -259,11 +343,10 @@ def run_osv(repo: Path, policy: Policy) -> AnalyzerResult:
         for eco, n, v in packages
     ]
 
-    try:
-        vulns_per_package = _collect_vulns(queries)
-    except _NETWORK_ERRORS as exc:
+    if len(queries) > MAX_OSV_QUERIES:
         return AnalyzerResult(analyzer_name, ok=False, findings=[],
-                               error=f"OSV.dev query failed: {exc}")
+                              error="OSV package query count exceeds safety limit")
+    vulns_per_package, query_error = _collect_vulns(queries)
 
     all_ids: list[str] = []
     seen_ids: set[str] = set()
@@ -314,4 +397,4 @@ def run_osv(repo: Path, policy: Policy) -> AnalyzerResult:
                     analyzer=analyzer_name,
                 ))
 
-    return AnalyzerResult(analyzer_name, ok=True, findings=findings)
+    return AnalyzerResult(analyzer_name, ok=query_error is None, findings=findings, error=query_error)
