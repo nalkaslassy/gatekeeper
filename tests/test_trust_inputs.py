@@ -98,3 +98,34 @@ def test_explicit_symlinked_baseline_rejected(tmp_path):
         pytest.skip("symlinks unavailable")
     with pytest.raises(ValueError, match="non-symlink"):
         review_repository(tmp_path, baseline_path=link)
+
+
+def test_requirements_parsed_from_single_bounded_utf8_read(tmp_path, monkeypatch):
+    from gatekeeper_cli.trust_adapters import python as adapter
+    path = tmp_path / "requirements.txt"
+    path.write_bytes("demo==1.0.0 # café\n".encode("utf-8"))
+    original = trust_inputs.read_bounded
+    calls = []
+
+    def bounded(file, limit):
+        calls.append((file, limit))
+        return original(file, limit)
+
+    monkeypatch.setattr(adapter, "read_bounded", bounded)
+    # No second, unbounded and platform-dependent Path.read_text() call.
+    def unexpected(*args, **kwargs):
+        raise AssertionError("unexpected unbounded text read")
+
+    monkeypatch.setattr(type(path), "read_text", unexpected)
+    assert [p["version"] for p in adapter.snapshot(tmp_path)] == ["1.0.0"]
+    assert calls == [(path, trust_inputs.MAX_MANIFEST_BYTES)]
+
+
+def test_dangling_shrinkwrap_symlink_cannot_be_ignored(tmp_path):
+    (tmp_path / "package-lock.json").write_text('{"lockfileVersion": 3, "packages": {}}')
+    try:
+        (tmp_path / "npm-shrinkwrap.json").symlink_to(tmp_path / "missing")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable")
+    with pytest.raises(ValueError, match="npm-shrinkwrap.json"):
+        build_trust_snapshot(tmp_path)

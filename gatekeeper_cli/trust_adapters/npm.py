@@ -72,11 +72,18 @@ def _check_root_coverage(manifest: dict[str, dict[str, str]] | None,
 
 
 def snapshot(repo: Path) -> list[dict[str, Any]]:
+    # npm gives shrinkwrap precedence even when package-lock.json coexists.
+    # Until a shrinkwrap adapter is supported, never review the inactive lock.
+    if input_present(repo / "npm-shrinkwrap.json"):
+        raise ValueError(
+            "Unsupported JavaScript lockfile for trust review: npm-shrinkwrap.json "
+            "takes precedence over package-lock.json"
+        )
     manifest = _npm_manifest(repo)
     direct = {name for section in (manifest or {}).values() for name in section}
     lock = repo / "package-lock.json"
     if not input_present(lock):
-        if any(input_present(repo / name) for name in ("pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json", "bun.lock", "bun.lockb")):
+        if any(input_present(repo / name) for name in ("pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb")):
             raise ValueError("Unsupported JavaScript lockfile for trust review; package-lock.json is required")
         if direct:
             raise ValueError("Missing package-lock.json for declared JavaScript dependencies")

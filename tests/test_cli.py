@@ -330,6 +330,25 @@ def test_unsupported_js_lockfile_cannot_pass_trust_review(tmp_path, filename):
         assert "Unsupported JavaScript lockfile" in result.output
 
 
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_shrinkwrap_cannot_override_reviewed_package_lock(tmp_path, version):
+    locked = {"lockfileVersion": version}
+    if version == 1:
+        locked["dependencies"] = {"demo": {"version": "1"}}
+    else:
+        locked["packages"] = {"": {}, "node_modules/demo": {"version": "1"}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(locked))
+    assert runner.invoke(app, ["trust", "snapshot", str(tmp_path)]).exit_code == 0
+    baseline = tmp_path / ".gatekeeper-trust.json"
+    before = baseline.read_bytes()
+    (tmp_path / "npm-shrinkwrap.json").write_text(json.dumps(locked))
+    for args in (["review"], ["trust", "diff"], ["trust", "snapshot"]):
+        result = runner.invoke(app, [*args, str(tmp_path)])
+        assert result.exit_code == 2, result.output
+        assert "npm-shrinkwrap.json" in result.output
+    assert baseline.read_bytes() == before
+
+
 def test_missing_lockfile_for_declared_dependencies_fails_snapshot(tmp_path):
     (tmp_path / "package.json").write_text('{"dependencies":{"demo":"1"}}')
     result = runner.invoke(app, ["trust", "snapshot", str(tmp_path)])

@@ -70,16 +70,31 @@ runs:
             echo "Missing or invalid trusted pull request base commit." >&2
             exit 2
           fi
+          # The trusted base path and candidate directory must identify the
+          # same in-checkout project, not a symlink or a path outside the repo.
+          REPO_PATH=$(python -I - "$GATEKEEPER_PATH" <<'PY'
+        import sys
+        from pathlib import Path
+
+        raw = sys.argv[1]
+        rel = Path(raw)
+        if (not raw or rel.is_absolute() or ".." in rel.parts
+                or any(ord(char) < 32 or ord(char) == 127 for char in raw)):
+            raise SystemExit("Gatekeeper PR path must be a relative in-checkout directory.")
+        current = Path.cwd()
+        for part in rel.parts:
+            current = current / part
+            if current.is_symlink() or not current.is_dir():
+                raise SystemExit("Gatekeeper PR path contains a symlink or missing directory.")
+        print("" if rel == Path(".") else rel.as_posix())
+        PY
+          ) || exit 2
+          ARGS=("${REPO_PATH:+./}${REPO_PATH:-.}" --format json)
           if ! git fetch --no-tags --depth=1 origin "$GATEKEEPER_BASE_SHA"; then
             echo "Could not fetch trusted pull request base commit." >&2
             exit 2
           fi
           BASELINE_FILE="${RUNNER_TEMP}/gatekeeper-base-trust.json"
-          REPO_PATH="${GATEKEEPER_PATH}"
-          REPO_PATH="${REPO_PATH#./}"
-          if [ "${REPO_PATH}" = "." ]; then
-            REPO_PATH=""
-          fi
           BASELINE_OBJECT="${REPO_PATH:+${REPO_PATH}/}.gatekeeper-trust.json"
           if ! git show "${GATEKEEPER_BASE_SHA}:${BASELINE_OBJECT}" > "${BASELINE_FILE}"; then
             echo "Gatekeeper could not read ${BASELINE_OBJECT} from the trusted base commit." >&2

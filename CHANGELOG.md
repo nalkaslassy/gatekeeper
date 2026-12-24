@@ -9,6 +9,8 @@ The project follows semantic versioning for published releases.
 ## [0.1.3] - pending publication
 
 ### Security
+- Reject root npm shrinkwrap files even when package-lock.json coexists; review only the supported active lockfile.
+- Reject symlinked or out-of-checkout pull request review directories, reuse one bounded requirements.txt read, and bound total npm archive expansion and member counts while rejecting truncated gzip streams.
 - Bound offline trust metadata reads; reject ambiguous JSON, nonregular inputs and malformed present Python TOML in the trust-review path.
 - Parse repository YAML in an isolated Python worker with a process-level deadline, bounded JSON response and fail-closed errors. Retain cooperative parsing limits. This mitigates parser resource exhaustion; it is not an upstream PyYAML fix or a hard memory sandbox.
 - Reject unsupported transport types and recursive aliases; see docs/yaml-worker.md for compatibility boundaries.

@@ -140,7 +140,9 @@ Explicit external HTTP(S) edge origins are modeled in npm lockfiles; see the
 [stabilization evaluation](benchmarks/README.md#post-baseline-stabilization-evaluation)
 for limitations. pnpm and Yarn do not yet have trust snapshot adapters.
 Root JavaScript projects with declared dependencies but no package-lock.json,
-or only an unsupported lockfile, return an execution error. Missing required
+or only an unsupported lockfile, return an execution error. A root
+`npm-shrinkwrap.json` is also rejected when package-lock coexists because npm
+uses shrinkwrap in preference to package-lock. Missing required
 root dependency records, incomplete package versions and conflicting root
 dependency specifications also fail review. These checks do not replace npm's
 own manifest/lockfile consistency validation. Review scope is
