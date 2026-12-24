@@ -7,6 +7,7 @@
 | Command | Purpose |
 |---|---|
 | `gatekeeper review [PATH]` | Unified dependency trust decision: PASS / REVIEW / BLOCK |
+| `gatekeeper review [PATH] --fail-on-review` | Fail the check on REVIEW as well as BLOCK, preserving the decision |
 | `gatekeeper review [PATH] --baseline FILE` | Review against an explicit trusted snapshot (used by PR base-branch gating) |
 | `gatekeeper review [PATH] --online-content` | Also fetch/verify changed npm releases and include content drift |
 | `gatekeeper scan [PATH]` | Run supporting analyzers, print report, exit 0/1/2 |
@@ -85,7 +86,7 @@ gatekeeper review .
 dependency state and produces one decision:
 
 - **PASS** — no security-relevant trust drift.
-- **REVIEW** — non-blocking low/medium trust changes deserve human attention.
+- **REVIEW** — low/medium trust changes deserve human attention (nonblocking by default; opt in to failure with `--fail-on-review` or the Action input `fail-on-review: 'true'`).
 - **BLOCK** — high/critical trust drift should fail the gate.
 
 In a trusted local environment, add `--online-content` for changed registry-backed
@@ -136,8 +137,11 @@ that project requires a separately reviewed baseline refresh. Removing all
 packages while retaining a valid empty npm lockfile remains supported.
 If a root `npm-shrinkwrap.json` is present, review fails even when
 `package-lock.json` also exists, because npm gives shrinkwrap precedence.
-Other lockfiles that coexist with package-lock are not reviewed by the npm
-adapter: use this gate only for the supported npm installation workflow.
+An explicit package.json packageManager declaration must identify npm: a
+non-npm or malformed declaration returns an execution error even when a
+package-lock coexists. This is an intent check, not proof of the installer
+actually used. Other lockfiles that coexist with package-lock are not reviewed
+by the npm adapter: use this gate only for the supported npm installation workflow.
 Required root production/development dependencies must have root
 lockfile records; optional and peer dependencies may be absent. When v2/v3
 root dependency specifications are present they must agree with the manifest.
@@ -180,7 +184,8 @@ syntax and strength validation, not artifact verification. Legacy unrecognized
 integrity strings cannot establish an algorithm-strength baseline.
 A migration from unknown lifecycle state to a visible install script, or from
 known state to unknown, produces REVIEW, not a claim that the script was newly
-added. REVIEW remains nonblocking by default.
+added. REVIEW remains nonblocking by default; strict gate mode makes all REVIEW
+decisions fail the check without relabeling them BLOCK.
 
 These are input limits, not a hard operating-system memory or CPU sandbox;
 limits are evaluated partly after parsing. Use a bounded, ephemeral CI runner.
@@ -188,8 +193,15 @@ The requirements file is read once with the bounded UTF-8 reader.
 The PR Action also requires a relative, nonsymlinked directory path within
 the checkout, so the selected candidate project corresponds to the trusted
 baseline's path.
-Python dependency interpretation remains partial (including name-based
-version mapping, not complete environment-specific resolution).
+Python dependency interpretation remains partial. The trust-review path records
+simple exact pins from requirements.txt and project.dependencies, including extras;
+rejects conflicting recorded versions rather than selecting an arbitrary
+winner; rejects unmodeled requirements directives and unresolved named direct
+references. Environment markers are not evaluated; alternative versions for the
+same normalized package name must be reviewed separately. Hash verification,
+installer configuration, lockfile source metadata and complete environment
+resolution remain outside this adapter. Supporting analyzers retain their
+existing independent behavior.
 This applies to the trust snapshot/review path, not every supporting analyzer.
 
 ## Supply-chain coverage

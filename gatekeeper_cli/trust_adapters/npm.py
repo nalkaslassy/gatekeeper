@@ -57,6 +57,15 @@ def _npm_manifest(repo: Path) -> dict[str, dict[str, str]] | None:
         raise ValueError(f"Invalid npm package.json: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("Invalid npm package.json: expected an object")
+    if "packageManager" in data:
+        declaration = data["packageManager"]
+        if not isinstance(declaration, str):
+            raise ValueError("Invalid npm packageManager declaration")
+        manager, separator, version = declaration.partition("@")
+        if not separator or not version.strip() or not manager:
+            raise ValueError("Invalid npm packageManager declaration")
+        if manager != "npm":
+            raise ValueError("Unsupported packageManager declaration for npm trust review")
     return {key: _dependency_specs(data.get(key), key) for key in _SECTIONS}
 
 

@@ -1,4 +1,4 @@
-"""Python pinned dependency adapter."""
+"""Python pinned dependency adapter; not a complete environment resolver."""
 
 from __future__ import annotations
 
@@ -15,8 +15,11 @@ from ..analyzers.python_manifests import (
 from .common import _source_kind
 from ..trust_inputs import MAX_MANIFEST_BYTES, input_present, read_bounded
 
-_REQ_PIN_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)")
-_REQ_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+# Conservative lexical matching of simple exact pins (including extras).
+# Compound specifiers and ranges are not represented as resolved versions.
+_NAME_AND_EXTRAS = r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]\r\n]+\])?"
+_REQ_PIN_RE = re.compile(r"^\s*" + _NAME_AND_EXTRAS + r"\s*==\s*([A-Za-z0-9][A-Za-z0-9.+!_-]*)\s*(?=$|;|--hash=|\\$)")
+_REQ_DIRECT_RE = re.compile(r"^\s*" + _NAME_AND_EXTRAS + r"\s*@\s*(\S+)")
 
 
 def _requirements_lines(repo: Path) -> list[str]:
@@ -27,47 +30,49 @@ def _requirements_lines(repo: Path) -> list[str]:
         lines = read_bounded(req, MAX_MANIFEST_BYTES).decode("utf-8").splitlines()
     except (OSError, ValueError) as exc:
         raise ValueError(f"Invalid Python requirements.txt: {exc}") from exc
-    cleaned = [raw.split("#", 1)[0].strip() for raw in lines]
-    return [line for line in cleaned if line and not line.startswith("-")]
-
-
-def _python_direct_and_sources(
-    repo: Path, requirements: list[str]
-) -> tuple[set[str], dict[str, str]]:
-    direct: set[str] = set()
-    sources: dict[str, str] = {}
-
-    for line in requirements:
-        match = _REQ_NAME_RE.match(line)
-        if not match:
+    cleaned = [re.split(r"^#|\s+#", raw, maxsplit=1)[0].strip() for raw in lines]
+    out = []
+    for line in cleaned:
+        if not line or line == "--require-hashes" or line.startswith("--hash="):
             continue
-        name = normalize_pypi_name(match.group(1))
-        direct.add(name)
-        if " @ " in line:
-            sources[name] = line.split(" @ ", 1)[1].strip()
-
-    for spec in parse_pyproject_dependencies(repo, strict=True):
-        name = normalize_pypi_name(pep508_name(spec))
-        direct.add(name)
-        if " @ " in spec:
-            sources[name] = spec.split(" @ ", 1)[1].split(";", 1)[0].strip()
-
-    return direct, sources
+        if line.startswith("-"):
+            raise ValueError("Unsupported Python requirements directive; review included files and installer options separately")
+        # pip accepts bare archive URLs, VCS references and local paths, but
+        # this adapter requires a named reference plus a resolved version.
+        if (re.match(r"(?i)^(?:[a-z][a-z0-9+.-]*:|[/\\]|(?:\.{1,2}|~)[/\\])", line)
+                or (not _REQ_DIRECT_RE.match(line) and re.search(r"(?i)\.(?:whl|zip|tar\.gz)(?:\s|$)", line))):
+            raise ValueError("Unsupported Python bare dependency reference; use a named, resolved reference")
+        out.append(line)
+    return out
 
 
 def snapshot(repo: Path) -> list[dict[str, Any]]:
-    # Reuse one bounded, UTF-8 read for both passes. Reopening the file creates
-    # an unnecessary unbounded read and could mix two different file states.
+    # Reuse a single bounded read of each manifest. A name-based mapping
+    # cannot represent alternative environment versions: fail on conflicts.
     requirements = _requirements_lines(repo)
-    direct, sources = _python_direct_and_sources(repo, requirements)
+    specs = requirements + parse_pyproject_dependencies(repo, strict=True)
     versions = dict(resolved_versions(repo, strict=True))
-
-    for line in requirements:
-        match = _REQ_PIN_RE.match(line)
+    direct: set[str] = set()
+    sources: dict[str, str] = {}
+    for spec in specs:
+        name = normalize_pypi_name(pep508_name(spec))
+        direct.add(name)
+        match = _REQ_PIN_RE.match(spec)
         if match:
-            versions.setdefault(
-                normalize_pypi_name(match.group(1)), match.group(2)
-            )
+            pin_name, version = normalize_pypi_name(match.group(1)), match.group(2)
+            if pin_name in versions and versions[pin_name] != version:
+                raise ValueError(f"Conflicting Python dependency versions: {pin_name}")
+            versions[pin_name] = version
+        reference = _REQ_DIRECT_RE.match(spec)
+        if reference:
+            source_name = normalize_pypi_name(reference.group(1))
+            source = reference.group(2)
+            if source_name in sources and sources[source_name] != source:
+                raise ValueError(f"Conflicting Python direct references: {source_name}")
+            sources[source_name] = source
+
+    if any(name not in versions for name in sources):
+        raise ValueError("Unresolved Python direct reference; a resolved version is required for trust review")
 
     out: list[dict[str, Any]] = []
     for name, version in versions.items():
