@@ -248,3 +248,18 @@ def test_lockfile_binding_checks_downloaded_bytes(monkeypatch):
     assert npm_registry.fetch_npm_content_snapshot("demo", "1", expected_integrity=_integrity(data))
     with pytest.raises(ValueError, match="lockfile integrity verification failed"):
         npm_registry.fetch_npm_content_snapshot("demo", "1", expected_integrity=_integrity(b"wrong"))
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"dist":{"tarball":"https://registry.npmjs.org/demo.tgz"}}',
+    b'{"name":"demo","dist":{"tarball":"https://registry.npmjs.org/demo.tgz"}}',
+    b'{"name":"demo","version":"1","name":"demo","dist":{"tarball":"https://registry.npmjs.org/demo.tgz"}}',
+    b'{"name":"demo","version":"1","dist":{"tarball":"https://registry.npmjs.org/demo.tgz","integrity":123}}',
+    b'{"name":"demo","version":1,"dist":{"tarball":"https://registry.npmjs.org/demo.tgz"}}',
+    b'{"name":"demo","version":"1","dist":{"tarball":"https://registry.npmjs.org/demo.tgz"},"extra":NaN}',
+    b'\xff',
+])
+def test_registry_metadata_requires_unambiguous_typed_identity(monkeypatch, raw):
+    monkeypatch.setattr(npm_registry, "_open", lambda url, *, timeout: _Response(raw))
+    with pytest.raises(ValueError, match="metadata|identity"):
+        npm_registry.fetch_npm_version_metadata("demo", "1")

@@ -99,6 +99,8 @@ def snapshot(repo: Path) -> list[dict[str, Any]]:
     if data.get("lockfileVersion") in (2, 3) and not isinstance(data.get("packages"), dict):
         raise ValueError("Invalid npm package-lock.json: missing packages object")
 
+    if data["lockfileVersion"] == 1 and "packages" in data:
+        raise ValueError("Invalid npm lockfileVersion 1: unexpected modern packages table")
     packages = data.get("packages")
     out: list[dict[str, Any]] = []
 

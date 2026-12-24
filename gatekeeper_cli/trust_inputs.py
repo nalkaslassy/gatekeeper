@@ -19,8 +19,15 @@ MAX_JSON_INTEGER_CHARS = 1024
 
 
 def input_present(path: Path) -> bool:
-    # A dangling symlink must not be mistaken for an absent input.
-    return path.exists() or path.is_symlink()
+    # Unlike exists()/is_symlink(), lstat distinguishes absence from errors
+    # across supported Python versions and recognizes dangling symlinks.
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise ValueError(f"{path.name}: cannot determine input presence: {exc}") from exc
+    return True
 
 
 def read_bounded(path: Path, limit: int) -> bytes:
@@ -82,17 +89,21 @@ def _validate_structure(root: Any) -> None:
             stack.append((iter(value), depth + 1))
 
 
+def parse_json_bytes(raw: bytes) -> Any:
+    """Strict UTF-8 parser for already size-bounded local or network inputs."""
+    result = json.loads(
+        raw.decode("utf-8"),
+        object_pairs_hook=_unique_object,
+        parse_int=_bounded_integer,
+        parse_float=_finite_float,
+        parse_constant=_reject_constant,
+    )
+    _validate_structure(result)
+    return result
+
+
 def read_json(path: Path, limit: int) -> Any:
     try:
-        raw = read_bounded(path, limit)
-        result = json.loads(
-            raw.decode("utf-8"),
-            object_pairs_hook=_unique_object,
-            parse_int=_bounded_integer,
-            parse_float=_finite_float,
-            parse_constant=_reject_constant,
-        )
-        _validate_structure(result)
-        return result
+        return parse_json_bytes(read_bounded(path, limit))
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError(f"{path.name}: invalid or over-limit JSON: {exc}") from exc

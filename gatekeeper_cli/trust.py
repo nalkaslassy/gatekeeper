@@ -12,6 +12,9 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import os
+import stat
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -46,15 +49,41 @@ def build_trust_snapshot(repo: Path, *, baseline: dict[str, Any] | None = None) 
     }
 
 
-def write_trust_snapshot(repo: Path, snapshot: dict[str, Any] | None = None) -> Path:
-    path = repo / TRUST_FILENAME
-    doc = snapshot or build_trust_snapshot(repo)
-    rendered = json.dumps(doc, indent=2) + "\n"
-    if len(rendered.encode("utf-8")) > MAX_SNAPSHOT_BYTES:
+def write_trust_snapshot(
+    repo: Path,
+    snapshot: dict[str, Any] | None = None,
+    *,
+    output: Path | None = None,
+) -> Path:
+    """Use the same bounded, non-symlink, atomic writer for every output path."""
+    path = output if output is not None else repo / TRUST_FILENAME
+    doc = snapshot if snapshot is not None else build_trust_snapshot(repo)
+    rendered = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+    if len(rendered) > MAX_SNAPSHOT_BYTES:
         raise ValueError("Generated trust snapshot exceeds size limit")
-    if path.is_symlink():
-        raise ValueError("Refusing to replace a symlinked trust snapshot")
-    path.write_text(rendered, encoding="utf-8")
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        mode = None
+    if mode is not None and not stat.S_ISREG(mode):
+        raise ValueError("Refusing to replace a nonregular or symlinked trust snapshot")
+    # A failed write must leave an existing trusted baseline intact. Replace
+    # the directory entry, not the contents of any symlink or hardlink target.
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=path.parent, prefix=".gatekeeper-snapshot-", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(rendered)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if mode is not None:
+            temporary.chmod(stat.S_IMODE(mode) & 0o777)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return path
 
 
@@ -248,6 +277,23 @@ def _single_sri_algorithm(value: str) -> str | None:
     return algorithm
 
 
+_SRI_STRENGTHS = {"sha1": 1, "sha256": 2, "sha384": 3, "sha512": 4}
+
+
+def _strongest_sri_algorithm(value: str) -> str | None:
+    """Return the strongest advertised supported algorithm if it has a valid digest.
+
+    Do not fall back to weaker data when the strongest recognized token is malformed.
+    This checks recorded syntax and strength, not whether the artifact matches.
+    """
+    tokens = value.split()
+    advertised = {token.partition("-")[0] for token in tokens} & _SRI_STRENGTHS.keys()
+    if not advertised:
+        return None
+    strongest = max(advertised, key=_SRI_STRENGTHS.__getitem__)
+    return strongest if any(_single_sri_algorithm(token) == strongest for token in tokens) else None
+
+
 def compare_trust_snapshots(
     baseline: dict[str, Any],
     current: dict[str, Any],
@@ -313,8 +359,7 @@ def compare_trust_snapshots(
             if old_algorithm and new_algorithm and old_algorithm != new_algorithm:
                 # Different hash algorithms cannot establish byte equality or
                 # inequality offline. Never silently accept a migration.
-                strengths = {"sha1": 1, "sha256": 2, "sha384": 3, "sha512": 4}
-                severity = "high" if strengths[new_algorithm] > strengths[old_algorithm] else "critical"
+                severity = "high" if _SRI_STRENGTHS[new_algorithm] > _SRI_STRENGTHS[old_algorithm] else "critical"
                 risk_events.append(_event(
                     severity, "integrity-algorithm-changed-same-version", after,
                     f"Integrity algorithm changed from {old_algorithm} to {new_algorithm} "
@@ -348,6 +393,24 @@ def compare_trust_snapshots(
                 "high", "integrity-removed-on-upgrade", after,
                 "Integrity verification data disappeared during a version change.",
             ))
+        elif (
+            key[0] == "npm" and "integrity" in fields
+            and before.get("version") != after.get("version")
+            and before.get("integrity") and after.get("integrity")
+            and after.get("source_kind") in {"registry", "url"}
+        ):
+            old_algorithm = _strongest_sri_algorithm(before["integrity"])
+            new_algorithm = _strongest_sri_algorithm(after["integrity"])
+            if old_algorithm and new_algorithm is None:
+                risk_events.append(_event(
+                    "high", "integrity-unrecognized-on-upgrade", after,
+                    "Previously recognizable integrity data became unrecognized or malformed during a version change.",
+                ))
+            elif old_algorithm and new_algorithm and _SRI_STRENGTHS[new_algorithm] < _SRI_STRENGTHS[old_algorithm]:
+                risk_events.append(_event(
+                    "high", "integrity-algorithm-weakened-on-upgrade", after,
+                    f"Recorded integrity algorithm weakened from {old_algorithm} to {new_algorithm} during a version change.",
+                ))
         if "source_kind" in fields:
             risk_events.append(_event(
                 "high", "source-kind-changed", after,
@@ -384,6 +447,18 @@ def compare_trust_snapshots(
                 "high", "install-script-added", after,
                 "A lifecycle install script appeared in a dependency that previously "
                 "did not require install-time code execution.",
+            ))
+
+        elif key[0] == "npm" and before.get("install_script") is None and after.get("install_script") is True:
+            risk_events.append(_event(
+                "medium", "install-script-state-newly-visible", after,
+                "An install script is recorded, but the trusted lockfile did not record lifecycle state. "
+                "This is not proof of a newly added script; review the now-visible execution risk.",
+            ))
+        elif key[0] == "npm" and type(before.get("install_script")) is bool and after.get("install_script") is None:
+            risk_events.append(_event(
+                "medium", "install-script-visibility-lost", after,
+                "The candidate lockfile no longer records lifecycle script state. Review the loss of coverage.",
             ))
 
         if key[0] == "npm":
