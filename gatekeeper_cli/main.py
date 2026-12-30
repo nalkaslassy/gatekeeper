@@ -27,6 +27,7 @@ from pathlib import Path
 import typer
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from . import __version__
 from .content import compare_content_snapshots, load_content_snapshot, scan_content_tree, write_content_snapshot
@@ -40,6 +41,7 @@ from .trust_inputs import MAX_SNAPSHOT_BYTES, write_bounded_json, write_bounded_
 from .trust import (
     TRUST_FILENAME,
     build_trust_snapshot,
+    load_trust_snapshot,
     compare_repo_to_baseline,
     write_trust_snapshot,
 )
@@ -134,6 +136,7 @@ def review(
         False, "--fail-on-review", help="Also fail the gate on REVIEW decisions.",
     ),
     output_format: str = typer.Option("text", "--format", help="text | json"),
+    all_events: bool = typer.Option(False, "--all-events", help="Show informational events and all findings in text output."),
 ) -> None:
     """Review dependency trust changes and return PASS / REVIEW / BLOCK."""
     try:
@@ -161,26 +164,39 @@ def review(
             f"Mode: {result['mode']}   "
             f"Content checks: {summary['content_checks']}"
         )
-        if result["events"]:
+        counts = summary["severity_counts"]
+        console.print(
+            "Findings: " + " · ".join(f"{n} {level}" for level, n in counts.items())
+        )
+        findings = [e for e in result["events"] if e["severity"] != "info"]
+        visible = result["events"] if all_events else findings[:20]
+        if visible:
             table = Table(show_header=True, header_style="bold", title="Trust delta")
-            for col in ("Severity", "Package", "Locator", "Source", "Rule", "Why"):
+            for col in ("Severity", "Package / locator", "Rule / evidence", "Next step"):
                 table.add_column(col)
-            for event in result["events"]:
+            for event in visible:
                 package = (
                     f"{event.get('ecosystem')}:{event.get('package')}"
-                    if event.get("package") else "-"
+                    if event.get("package") else "Repository"
                 )
+                locator = str(event.get("locator") or "")
+                evidence = str(event.get("rule") or "") + "\n" + str(event.get("message") or "")
                 table.add_row(
-                    str(event.get("severity") or ""),
-                    package,
-                    str(event.get("locator") or "-"),
-                    str(event.get("source") or ""),
-                    str(event.get("rule") or ""),
-                    str(event.get("message") or ""),
+                    Text(str(event.get("severity") or ""), style=_SEV_STYLE.get(event.get("severity"), "")),
+                    Text(package + ("\n" + locator if locator else "")),
+                    Text(evidence),
+                    Text(event["next_step"]),
                 )
             console.print(table)
-        else:
-            console.print("[green]No security-relevant dependency trust drift.[/green]")
+        elif not findings:
+            console.print("No findings requiring review under the modeled rules.")
+        omitted = len(result["events"]) - len(visible)
+        if omitted:
+            console.print(
+                f"{omitted} additional event(s) omitted from this view. "
+                "Use --all-events or --format json for complete evidence."
+            )
+        console.print("This is a trust-drift review, not a guarantee of package safety.")
 
         decision = result["decision"]
         if decision == "pass":
@@ -277,6 +293,32 @@ def trust_snapshot(
         f"Wrote trust snapshot to [bold]{target}[/bold] "
         f"({snapshot['summary']['package_count']} package(s))."
     )
+
+
+@trust_app.command("status")
+def trust_status(
+    path: Path = typer.Argument(Path("."), exists=True, file_okay=False),
+    baseline: Path | None = typer.Option(None, "--baseline", help="Trusted snapshot to check."),
+) -> None:
+    """Check whether the on-disk snapshot matches modeled dependency metadata (read-only)."""
+    repo = path.resolve()
+    target = baseline.absolute() if baseline else repo / TRUST_FILENAME
+    try:
+        saved = load_trust_snapshot(target)
+        current = build_trust_snapshot(repo, baseline=saved)
+    except (ValueError, OSError) as exc:
+        err_console.print(f"error: {exc}", markup=False)
+        raise typer.Exit(2)
+    # Ignore timestamps; compare full modeled package records, not merely versions
+    # or detector verdicts. Legacy metadata differences also require a refresh.
+    if saved["packages"] == current["packages"]:
+        console.print("Snapshot is current for modeled metadata. This does not establish trust.")
+        raise typer.Exit(0)
+    console.print(
+        "Snapshot differs from the current modeled dependency metadata. "
+        "Review against the trusted baseline first; refresh only from an approved state."
+    )
+    raise typer.Exit(1)
 
 
 @trust_app.command("diff")

@@ -44,7 +44,11 @@ a reviewed baseline.
    redundant/noisy, or unclear. Record why and what evidence would help.
    Record whether you would allow, request review, block, or defer the update
    independently of the tool, and whether its output changed your judgment.
-5. Record relevant changes the tool omitted. Report installation failures,
+5. Record whether the suggested verification steps were useful, whether
+   informational findings distracted from higher-severity evidence, and how
+   much time baseline maintenance required. Record whether the gate would be
+   useful as a non-required check or a required check.
+6. Record relevant changes the tool omitted. Report installation failures,
    disagreement and abandoned trials; never discard inconvenient results.
 
 ## Minimal record (one case per row)
@@ -60,6 +64,8 @@ a reviewed baseline.
 | Actionability | Actionable/context/noisy/unclear; reason |
 | Independent decision | Allow/review/block/defer; changed by tool? |
 | Review time | Minutes spent interpreting output |
+| Baseline maintenance | Minutes, unnecessary refreshes, or difficulty handling accepted findings |
+| Adoption decision | Would keep non-required, make required, or remove; why |
 | Misses and feedback | Omitted changes, desired improvements, willingness to use |
 
 Use [early adopter feedback](https://github.com/nalkaslassy/gatekeeper/issues/new?template=early_adopter.yml)

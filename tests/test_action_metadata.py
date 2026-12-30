@@ -57,7 +57,7 @@ def test_executable_workflows_pin_external_actions_to_commit_shas():
 
 def test_action_summary_disambiguates_duplicate_package_instances():
     combined = Path("action.yml").read_text()
-    assert "| Severity | Package | Locator | Rule | Why |" in combined
+    assert "| Severity | Package | Locator | Rule | Why | Next step |" in combined
     assert 'event.get("locator")' in combined
 
 

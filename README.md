@@ -64,8 +64,9 @@ the review itself does not.
 
 ## Quickstart
 
-Requires Python 3.10 or later. From your repository, using the published
-[v0.1.3 release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.3):
+Requires Python 3.10 or later. From your repository, using the versioned
+[v0.1.3 release](https://github.com/nalkaslassy/gatekeeper/releases/tag/v0.1.3) when available
+(use the latest published release during a release transition):
 
 ```bash
 python -m pip install "gatekeeper-trust-drift==0.1.3"
@@ -87,6 +88,13 @@ gatekeeper review .
 | BLOCK | High or critical trust drift should fail the gate |
 
 Exit codes: 0 = passed (including REVIEW by default), 1 = blocked, 2 = execution or configuration error. Use `gatekeeper review . --fail-on-review` to make REVIEW fail the check as well without changing the reported decision.
+
+The v0.1.3 review summary prioritizes actionable findings and includes suggested
+verification steps. Use `gatekeeper review . --all-events` or `--format json`
+for complete evidence. Check baseline freshness without writing anything with
+`gatekeeper trust status .`. A current snapshot is not proof of trust; never
+refresh one to silence an unreviewed finding. See the
+[developer pilot guide](docs/developer-pilot.md).
 
 ## GitHub Actions
 
@@ -113,7 +121,11 @@ closed. Results appear in the job summary and a JSON report; the Action's
 `report-file` output gives its runner-temporary path. Use a trusted runner
 and workflow; the example uses Linux.
 
-To enforce BLOCK (or REVIEW as well, with the Action input `fail-on-review: 'true'`), configure the review job as a required status check on your
+Start with a non-required review job to measure review burden. Keep verdicts
+visible (do not ignore errors) and run it before any candidate dependency
+installation; a merge gate alone cannot protect earlier installs. Once ready
+to enforce BLOCK (or REVIEW as well, with the Action input
+`fail-on-review: 'true'`), configure the review job as a required status check on your
 protected base branch. Protect the workflow and require review of baseline
 changes; a passing job alone does not enforce merge protection. Use reviewed
 immutable Action SHAs where your security policy requires them. After accepting
@@ -171,8 +183,11 @@ for advisory scanning or broader package-behavior analysis. For example,
 dependencies for known vulnerabilities, [GitHub dependency review](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-review)
 evaluates dependency changes and vulnerability/license policy, and
 [Socket](https://docs.socket.dev/docs/socket-for-github) analyzes package risks
-on pull requests. Their capabilities overlap with Gatekeeper. We have not
-performed a controlled head-to-head evaluation and make no superiority claim.
+on pull requests. Their capabilities overlap with Gatekeeper. A
+[bounded policy comparison against lockfile-lint](docs/comparative-evaluation.md)
+shows extra change-aware signals as well as overlapping checks and a
+conservative BLOCK on a hash-algorithm migration. It is not a general malware
+detection comparison, and we make no superiority claim.
 
 ## Evaluation
 
