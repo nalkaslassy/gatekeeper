@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .npm_registry import inspect_npm_versions
+from .review_guidance import next_step, severity_counts
 from .trust import (
     TRUST_FILENAME,
     build_trust_snapshot,
@@ -144,6 +145,9 @@ def review_repository(
     )
 
     decision = _decision(events)
+    # Presentation-only enrichment: the detector and policy are unchanged.
+    for event in events:
+        event["next_step"] = next_step(event)
     return {
         "decision": decision,
         "mode": "online-content" if online_content else "offline",
@@ -154,6 +158,7 @@ def review_repository(
             "packages_removed": trust_diff["summary"]["removed"],
             "packages_changed": trust_diff["summary"]["changed"],
             "risk_events": len(events),
+            "severity_counts": severity_counts(events),
             "content_checks": sum(
                 1 for item in package_reviews if item["content_checked"]
             ),

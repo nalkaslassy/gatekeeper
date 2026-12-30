@@ -42,7 +42,7 @@ runs:
       run: |
         python -I -m venv "${RUNNER_TEMP}/gatekeeper"
         "${RUNNER_TEMP}/gatekeeper/bin/python" -I -m pip --isolated install \
-          "gatekeeper-trust-drift[analyzers]==${GATEKEEPER_VERSION}"
+          "gatekeeper-trust-drift==${GATEKEEPER_VERSION}"
 
     - name: Review dependency trust drift
       id: review
@@ -165,22 +165,59 @@ runs:
             f"- Content checks: {summary['content_checks']}",
             "",
         ]
-        if data["events"]:
+        # Show important findings first, and make omissions explicit. Treat
+        # candidate-controlled package metadata as plain text, not Markdown.
+        from html import escape
+        from unicodedata import category
+
+        def cell(value):
+            raw = str(value or "-")
+            safe = "".join(" " if category(ch).startswith("C") else ch for ch in raw)
+            if len(safe) > 800:
+                safe = safe[:800] + "… (see JSON)"
+            escaped = escape(safe)
+            for ch in ("|", "\\", "[", "]", "`", "*", "_", "~", "@"):
+                escaped = escaped.replace(ch, f"&#{ord(ch)};")
+            return escaped
+
+        order = ("critical", "high", "medium", "low", "info")
+        events = sorted(
+            data["events"],
+            key=lambda event: order.index(event["severity"]) if event["severity"] in order else len(order),
+        )
+        counts = {level: sum(e["severity"] == level for e in events) for level in order}
+        lines.append("- Findings by severity: " + ", ".join(f"{n} {level}" for level, n in counts.items()))
+        lines.append("")
+        findings = [event for event in events if event["severity"] != "info"]
+        if findings:
             lines.extend([
-                "| Severity | Package | Locator | Rule | Why |",
-                "|---|---|---|---|---|",
+                "| Severity | Package | Locator | Rule | Why | Next step |",
+                "|---|---|---|---|---|---|",
             ])
-            for event in data["events"][:20]:
+            for event in findings[:20]:
                 package = event.get("package") or "-"
                 ecosystem = event.get("ecosystem")
                 if ecosystem and package != "-":
                     package = f"{ecosystem}:{package}"
-                locator = str(event.get("locator") or "-").replace("|", "\\|")
-                why = str(event.get("message") or "").replace("|", "\\|")
-                lines.append(
-                    f"| {event.get('severity', '')} | {package} | {locator} | "
-                    f"{event.get('rule', '')} | {why} |"
+                values = (
+                    event.get("severity"), package, event.get("locator"),
+                    event.get("rule"), event.get("message"),
+                    event.get("next_step") or "Review the underlying dependency change before accepting.",
                 )
+                lines.append("| " + " | ".join(cell(value) for value in values) + " |")
+        else:
+            lines.append("No findings requiring review under the modeled rules.")
+        omitted = len(events) - min(len(findings), 20)
+        if omitted:
+            lines.extend([
+                "",
+                f"{omitted} additional event(s) are not shown, including informational events. "
+                "The complete JSON report is available via the Action report-file output.",
+            ])
+        lines.extend([
+            "",
+            "This is a trust-drift review, not a guarantee of package safety.",
+        ])
 
         rendered = "\n".join(lines)
         print(f"Gatekeeper trust decision: {decision}")

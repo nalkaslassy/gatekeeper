@@ -1,0 +1,92 @@
+{
+  "comparator": "lockfile-lint@5.1.2",
+  "comparator_flags": [
+    "--type",
+    "npm",
+    "--allowed-hosts",
+    "npm",
+    "--validate-https",
+    "--validate-package-names",
+    "--validate-integrity-strict",
+    "--format",
+    "plain"
+  ],
+  "fixture_scope": "synthetic candidate lockfile metadata; no dependency execution",
+  "cases": [
+    {
+      "case": "unchanged",
+      "gatekeeper": "PASS",
+      "gatekeeper_rules": [],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "ordinary-upgrade",
+      "gatekeeper": "PASS",
+      "gatekeeper_rules": [],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "same-version-integrity-change",
+      "gatekeeper": "BLOCK",
+      "gatekeeper_rules": [
+        "integrity-changed-same-version"
+      ],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "new-install-script",
+      "gatekeeper": "BLOCK",
+      "gatekeeper_rules": [
+        "install-script-added"
+      ],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "download-origin-change",
+      "gatekeeper": "BLOCK",
+      "gatekeeper_rules": [
+        "source-kind-changed"
+      ],
+      "lockfile_lint_exit": 1,
+      "lockfile_lint_output": "detected invalid host(s) for package: demo@1.1.0-7b1a36d29f279e83f081aa7378d4390d36e14716\n    expected: registry.npmjs.org\n    actual: registry.example.invalid\n\nError: security issues detected!"
+    },
+    {
+      "case": "integrity-removed",
+      "gatekeeper": "BLOCK",
+      "gatekeeper_rules": [
+        "integrity-removed-same-version"
+      ],
+      "lockfile_lint_exit": 1,
+      "lockfile_lint_output": "detected missing integrity for package: demo@1.0.0-a9629b89df9ede0abc64d893e716757fcdd5220c\n    expected: a complete sha512 integrity hash\n\nError: security issues detected!"
+    },
+    {
+      "case": "new-required-edge",
+      "gatekeeper": "REVIEW",
+      "gatekeeper_rules": [
+        "required-dependency-added"
+      ],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "already-recorded-install-script",
+      "gatekeeper": "PASS",
+      "gatekeeper_rules": [],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    },
+    {
+      "case": "integrity-algorithm-migration",
+      "gatekeeper": "BLOCK",
+      "gatekeeper_rules": [
+        "integrity-algorithm-changed-same-version"
+      ],
+      "lockfile_lint_exit": 0,
+      "lockfile_lint_output": "No issues detected"
+    }
+  ]
+}

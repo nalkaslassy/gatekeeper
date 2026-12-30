@@ -8,6 +8,12 @@ The project follows semantic versioning for published releases.
 
 ## [0.1.3] - pending publication
 
+### Developer experience
+- Add per-rule verification guidance, full severity counts, and a prioritized text/Action summary with explicit omission counts; preserve all JSON events and existing trust decisions.
+- Add a read-only trust snapshot freshness check with explicit current/stale/error exit codes.
+- Install only core dependencies for the focused trust-review Action.
+- Add a developer pilot guide and a reproducible nine-case policy comparison against lockfile-lint, including a conservative algorithm-migration BLOCK.
+
 ### Security
 - Force Ruff to operate without auto-fixes, fix-only mode, or a repository cache; protect scan reports, SBOMs, and findings baselines from symlink writes and preserve the baseline after incomplete scans.
 - Make enabled OSV lookups fail explicitly on incomplete queries, malformed batches and pagination limits while retaining collected advisories. Bound JSON response sizes and refuse redirects; query npm v1–v3 exact versions with real alias identities.

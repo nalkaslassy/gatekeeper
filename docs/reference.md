@@ -10,6 +10,7 @@
 | `gatekeeper review [PATH] --fail-on-review` | Fail the check on REVIEW as well as BLOCK, preserving the decision |
 | `gatekeeper review [PATH] --baseline FILE` | Review against an explicit trusted snapshot (used by PR base-branch gating) |
 | `gatekeeper review [PATH] --online-content` | Also fetch/verify changed npm releases and include content drift |
+| `gatekeeper review [PATH] --all-events` | Show every event in the text report rather than the focused view |
 | `gatekeeper scan [PATH]` | Run supporting analyzers, print report, exit 0/1/2 |
 | `gatekeeper scan --format json\|sarif --output FILE` | Machine-readable reports |
 | `gatekeeper scan --fail-on medium` | Override the policy threshold |
@@ -17,6 +18,7 @@
 | `gatekeeper baseline [PATH]` | Record current findings as accepted baseline |
 | `gatekeeper sbom [PATH] --output bom.cdx.json` | Generate a static CycloneDX 1.6 SBOM |
 | `gatekeeper trust snapshot [PATH]` | Record the dependency posture you currently trust |
+| `gatekeeper trust status [PATH] [--baseline FILE]` | Check whether the saved snapshot matches current modeled metadata, without modifying it |
 | `gatekeeper trust diff [PATH]` | Compare current dependencies to the committed trust snapshot |
 | `gatekeeper content snapshot PATH --output FILE` | Fingerprint an extracted package directory without executing it |
 | `gatekeeper content diff PATH --baseline FILE` | Compare extracted package content to a trusted snapshot |
@@ -118,6 +120,19 @@ dependency state and produces one decision:
 - **PASS** — no security-relevant trust drift.
 - **REVIEW** — low/medium trust changes deserve human attention (nonblocking by default; opt in to failure with `--fail-on-review` or the Action input `fail-on-review: 'true'`).
 - **BLOCK** — high/critical trust drift should fail the gate.
+
+The text review and Action summary display at most 20 non-informational findings
+by severity, including verification guidance and counts for all events. The CLI
+`--all-events` option and JSON report retain complete evidence. Guidance does
+not change the decision. Reports are advisory evidence of modeled trust drift,
+not proof of maliciousness or safety.
+
+`trust status` uses the same validated input model: exit 0 means the modeled
+package records match (ignoring the timestamp), exit 1 means they differ, and
+exit 2 means a missing/invalid baseline or incomplete input. Legacy records
+may differ even if versions have not changed. It never writes a baseline and
+does not authorize a refresh or override a BLOCK. Use it on a reviewed state to
+avoid needless refresh commits; see [developer pilot](developer-pilot.md).
 
 In a trusted local environment, add `--online-content` for changed registry-backed
 npm versions. This fetches both tarballs over HTTPS from the configured registry
